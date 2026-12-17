@@ -53,6 +53,7 @@ public static class FuchuMarkerValidation
             Require(before > after + 4.9f, "Marker distance not live");
             player.transform.localPosition = initial;
             Debug.Log("MARKER CHECK: solo replacement leaves one flag; distance updates with player movement");
+            ValidateMinimap(player, visuals, initial);
 
             var connection = player.GetComponent<FuchuOnlineConnection>();
             Call(connection, "CreateNetworkManager", new object[] { null });
@@ -102,14 +103,18 @@ public static class FuchuMarkerValidation
             Require(Point(clientMarkers, 1, out var copied) && copied == enemy, "Late-join snapshot did not reproduce enemy flag");
             UnityEngine.Object.Destroy(receiverObject);
             Call(visuals, "LateUpdate");
+            var beacon = (LineRenderer)Get(visuals, "beacon");
+            Require(beacon != null && beacon.enabled && beacon.GetPosition(0) == latest, "Online beacon did not use only the local owner's marker");
             var materials = (Material[])Get(visuals, "materials");
             Require(materials[0].GetFloat("_ZTest") == 8 && materials[1].GetFloat("_ZTest") == 4, "Marker depth modes incorrect");
-            RenderDepth(roots);
+            RenderDepth(roots, beacon);
             Call(markers, "Clear", 1);
             Require(!Point(markers, 1, out _), "Disconnected owner flag remained");
             Call(state, "TickMatch", (double)Get(state, "MatchDeadline"));
             Call(connection, "RequestRematch"); Call(markers, "Tick");
+            Call(visuals, "LateUpdate");
             Require(!Point(markers, 0, out _), "Rematch retained previous flags");
+            Require(!beacon.enabled, "Rematch left beacon visible");
             Debug.Log("MARKER CHECK: snapshot restoration, depth modes, disconnect clear and round reset passed");
             Debug.Log("MARKER CHECK: all checks passed (local host + message codecs; no Relay/cloud session)");
             EditorApplication.Exit(0);
@@ -117,7 +122,59 @@ public static class FuchuMarkerValidation
         catch (Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
     }
 
-    private static void RenderDepth(GameObject[] flags)
+    private static void ValidateMinimap(FuchuWalkController player, object flags, Vector3 initial)
+    {
+        var assembly = typeof(FuchuWalkController).Assembly;
+        var type = assembly.GetType("FuchuMinimap");
+        object map = Activator.CreateInstance(type, Flags, null, new object[] { player }, null);
+        try
+        {
+            var image = (Texture2D)Call(map, "UpdateImage", player, true);
+            Require(image.GetPixel(0,0).a == 0 && image.GetPixel(96,96).a > 0.9f, "Minimap not circular/transparent outside circle");
+            Require(image.GetPixels32().Any(c => c.r == 146 && c.g == 164 && c.b == 170), "Minimap roads missing at actual spawn");
+            object battle = Property(player, "Battle");
+            var participants = (System.Collections.IEnumerable)Property(battle, "Players");
+            int slot = 0;
+            object localTerritory = null;
+            foreach (object participant in participants)
+            {
+                object territory = Get(participant,"Territory"); if (slot == 0) localTerritory = territory;
+                object shape = Property(territory,"Shape");
+                float x = initial.x + (slot++ - 2)*16;
+                object[] args = { new System.Collections.Generic.List<Vector2> {
+                    new Vector2(x-4,initial.z-14),new Vector2(x+4,initial.z-14),new Vector2(x+4,initial.z-6),new Vector2(x-4,initial.z-6)}, null };
+                Require((bool)Call(shape,"TryClaimLoop",args),"Minimap fixture claim failed");
+            }
+            var trail = (System.Collections.Generic.List<Vector2>)Get(localTerritory,"trail");
+            trail.Clear(); trail.Add(new Vector2(initial.x+5,initial.z+5)); trail.Add(new Vector2(initial.x+5,initial.z+25));
+            image = (Texture2D)Call(map,"UpdateImage",player,true);
+            Color stroke = image.GetPixel(106,125);
+            Require(stroke.r > 0.95f && stroke.g > 0.95f && stroke.b > 0.95f,"Own open trail missing from minimap");
+            var claimColors = new System.Collections.Generic.HashSet<Color32>();
+            for (int i = 0; i < 5; i++) claimColors.Add((Color32)image.GetPixel(Mathf.RoundToInt(96+(i-2)*16*1.92f),77));
+            Require(claimColors.Count == 5,"Five claim colors missing from minimap");
+            System.IO.File.WriteAllBytes(System.IO.Path.GetFullPath("../minimap-preview.png"),image.EncodeToPNG());
+            player.transform.localPosition = initial + Vector3.right*10;
+            Call(map,"UpdateImage",player,true);
+            Require(Vector2.Distance((Vector2)Get(map,"center"),new Vector2(initial.x+10,initial.z))<0.001f,"Minimap did not recenter on movement");
+            player.transform.localPosition = initial;
+            Call(flags,"Place",initial+Vector3.right*100); Call(flags,"LateUpdate");
+            var direction = (Vector2)Call(map,"MarkerDirection",player);
+            Require(direction.x>0.99f&&Mathf.Abs(direction.y)<0.01f,"Minimap marker direction incorrect");
+            var beacon = (LineRenderer)Get(flags,"beacon");
+            Require(beacon != null && beacon.enabled && beacon.GetPosition(0)==initial+Vector3.right*100 && beacon.GetPosition(1).y-beacon.GetPosition(0).y>=100,"Own marker light pillar missing");
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 10; i++) Call(map,"UpdateImage",player,true);
+            timer.Stop(); double stationary = timer.Elapsed.TotalMilliseconds/10;
+            timer.Restart();
+            for (int i = 0; i < 10; i++) { player.transform.localPosition=initial+Vector3.right*(i*0.3f); Call(map,"UpdateImage",player,true); }
+            timer.Stop();
+            Debug.Log($"MINIMAP CHECK: circular 50m map, roads, five claims, own trail, movement recenter, marker arrow, own beacon passed; mean CPU refresh stationary={stationary:F2}ms moving={timer.Elapsed.TotalMilliseconds/10:F2}ms");
+        }
+        finally { player.transform.localPosition=initial; ((IDisposable)map).Dispose(); }
+    }
+
+    private static void RenderDepth(GameObject[] flags, LineRenderer beacon)
     {
         Require(SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null, "Graphics required for marker depth regression");
         var camera = new GameObject("Flag regression camera").AddComponent<Camera>();
@@ -140,10 +197,17 @@ public static class FuchuMarkerValidation
             image.ReadPixels(new Rect(0,0,600,300),0,0); image.Apply(); RenderTexture.active = previous;
             var pixels = image.GetPixels32();
             int blue = pixels.Count(c => c.b > 150 && c.b > c.r * 2), red = pixels.Count(c => c.r > 150 && c.r > c.b * 2);
+            int blueLight = pixels.Count(c => c.b > c.r + 12 && c.b > c.g + 12);
             System.IO.File.WriteAllBytes(System.IO.Path.GetFullPath("../" + filename), image.EncodeToPNG());
-            UnityEngine.Object.Destroy(image); return new[] { blue, red };
+            UnityEngine.Object.Destroy(image); return new[] { blue, red, blueLight };
         }
         int[] hidden = Render("flags-behind-wall.png");
+        beacon.transform.SetParent(null, false); beacon.useWorldSpace = true; beacon.gameObject.layer = 30;
+        beacon.SetPosition(0,new Vector3(-2,1000,8)); beacon.SetPosition(1,new Vector3(-2,1010,8));
+        int[] lit = Render("beacon-behind-wall.png");
+        Require(lit[2] > hidden[2] + 30 && lit[1] == 0,"Own light pillar not visible through wall, or enemy beacon leaked");
+        Debug.Log($"BEACON CHECK: own light adds {lit[2]-hidden[2]} visible pixels through wall; enemy light absent");
+        beacon.gameObject.layer = 0;
         wall.SetActive(false); int[] visible = Render("flags-visible.png");
         Require(hidden[0] > 10 && hidden[1] == 0 && visible[1] > 10,
             $"Flag occlusion incorrect: hidden blue/red={hidden[0]}/{hidden[1]}, clear={visible[0]}/{visible[1]}");

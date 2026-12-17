@@ -142,6 +142,7 @@ public sealed class FuchuWalkingTerritory : MonoBehaviour
     }
 
     internal int OpenTrailPointCount => trail.Count;
+    internal IReadOnlyList<Vector2> OpenTrail => trail;
 
     internal void RefreshBuildingOwnership() => buildings?.RefreshLoadedBuildings();
 

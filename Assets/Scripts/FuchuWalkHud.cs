@@ -35,6 +35,7 @@ public sealed class FuchuWalkHud : MonoBehaviour
     private GUIStyle textStyle;
     private GUIStyle resultTitleStyle;
     private FuchuFieldMap fieldMap;
+    private FuchuMinimap minimap;
 
     internal static bool ShowBuildingIds { get; private set; }
 
@@ -127,6 +128,8 @@ public sealed class FuchuWalkHud : MonoBehaviour
         if (raining) DrawRain();
         if (player != null)
         {
+            minimap ??= new FuchuMinimap(player);
+            minimap.Draw(player);
             DrawPlayerStatus();
             DrawBattleStandings(new Rect(Screen.width - 346f, Screen.height - 231f, 330f, 215f));
             if (player.IsOnlineExploration) DrawOnlineCountdown();
@@ -134,19 +137,19 @@ public sealed class FuchuWalkHud : MonoBehaviour
 #if UNITY_EDITOR
         if (timeMenuVisible)
         {
-            GUI.Box(new Rect(16, 204, 366, 122), GUIContent.none, panelStyle);
-            GUI.Label(new Rect(30, 212, 340, 24), "時間の速さを選択（F4で閉じる）", headingStyle);
-            DrawSpeedButton(new Rect(30, 248, 56, 34), 0.25f, "0.25x");
-            DrawSpeedButton(new Rect(92, 248, 56, 34), 0.5f, "0.5x");
-            DrawSpeedButton(new Rect(154, 248, 56, 34), 1f, "1x");
-            DrawSpeedButton(new Rect(216, 248, 56, 34), 2f, "2x");
-            DrawSpeedButton(new Rect(278, 248, 56, 34), 4f, "4x");
+            GUI.Box(new Rect(16, 280, 366, 122), GUIContent.none, panelStyle);
+            GUI.Label(new Rect(30, 288, 340, 24), "時間の速さを選択（F4で閉じる）", headingStyle);
+            DrawSpeedButton(new Rect(30, 324, 56, 34), 0.25f, "0.25x");
+            DrawSpeedButton(new Rect(92, 324, 56, 34), 0.5f, "0.5x");
+            DrawSpeedButton(new Rect(154, 324, 56, 34), 1f, "1x");
+            DrawSpeedButton(new Rect(216, 324, 56, 34), 2f, "2x");
+            DrawSpeedButton(new Rect(278, 324, 56, 34), 4f, "4x");
         }
 
 #endif
         if (creditsVisible)
         {
-            float y = timeMenuVisible ? 336f : 204f;
+            float y = timeMenuVisible ? 412f : 280f;
             GUI.Box(new Rect(16, y, 520, 144), GUIContent.none, panelStyle);
             GUI.Label(new Rect(30, y + 8, 490, 28), "使用データの出典", headingStyle);
             GUI.Label(new Rect(30, y + 40, 490, 96),
@@ -717,6 +720,7 @@ public sealed class FuchuWalkHud : MonoBehaviour
     private void OnDestroy()
     {
         fieldMap?.Dispose();
+        minimap?.Dispose();
         if (cloudMaterial != null) Destroy(cloudMaterial);
         if (starMaterial != null) Destroy(starMaterial);
         if (cloudTexture != null) Destroy(cloudTexture);

@@ -17,6 +17,8 @@ public sealed class FuchuFlagMarkers : MonoBehaviour
     private bool soloActive, previousOnline;
     private Vector3 soloPosition;
     private GUIStyle distanceStyle;
+    private LineRenderer beacon;
+    private Material beaconMaterial;
 
     internal void Initialize(FuchuWalkController owner, Camera camera)
     {
@@ -56,6 +58,7 @@ public sealed class FuchuFlagMarkers : MonoBehaviour
     private void LateUpdate()
     {
         if (player == null) return;
+        if (beacon != null) beacon.enabled = false;
         if (previousOnline != player.IsOnlineExploration) { soloActive = false; previousOnline = player.IsOnlineExploration; }
         Mouse mouse = Mouse.current;
         if (view != null && mouse != null && mouse.rightButton.wasPressedThisFrame &&
@@ -76,7 +79,26 @@ public sealed class FuchuFlagMarkers : MonoBehaviour
             Color color = player.IsOnlineExploration ? FuchuOnlineConnection.DisplayColor(slot) : player.Battle.Players[slot].Color;
             materials[slot].color = color;
             materials[slot].SetFloat("_ZTest", (float)(slot == LocalSlot ? CompareFunction.Always : CompareFunction.LessEqual));
+            if (slot == LocalSlot) UpdateBeacon(position, color);
         }
+    }
+
+    private void UpdateBeacon(Vector3 position, Color color)
+    {
+        if (beacon == null)
+        {
+            Shader shader = Resources.Load<Shader>("FuchuFlagBeacon");
+            if (shader == null) return;
+            var obj = new GameObject("Own flag light pillar"); obj.transform.SetParent(worldRoot, false);
+            beacon = obj.AddComponent<LineRenderer>();
+            beacon.useWorldSpace = false; beacon.alignment = LineAlignment.View;
+            beacon.positionCount = 2; beacon.shadowCastingMode = ShadowCastingMode.Off;
+            beaconMaterial = new Material(shader); beacon.sharedMaterial = beaconMaterial;
+        }
+        beacon.enabled = true;
+        beaconMaterial.color = color;
+        beacon.widthMultiplier = Mathf.Max(0.16f, Vector3.Distance(player.transform.position, World(position)) * 0.0012f);
+        beacon.SetPosition(0, position); beacon.SetPosition(1, position + Vector3.up * 160f);
     }
 
     private bool TryAimGround(out Vector3 point)
@@ -143,5 +165,7 @@ public sealed class FuchuFlagMarkers : MonoBehaviour
         foreach (var flag in flags) if (flag != null) Destroy(flag);
         foreach (var material in materials) if (material != null) Destroy(material);
         if (cloth != null) Destroy(cloth);
+        if (beacon != null) Destroy(beacon.gameObject);
+        if (beaconMaterial != null) Destroy(beaconMaterial);
     }
 }
