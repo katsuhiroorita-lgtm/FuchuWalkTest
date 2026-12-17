@@ -66,7 +66,7 @@ internal sealed class FuchuOnlineSimulation
         var obj = new GameObject("Online Authority NPC " + slot);
         obj.transform.SetParent(Root, false);
         var bot = obj.AddComponent<FuchuBattleNpc>();
-        bot.InitializeOnline(this, new FuchuBattleMatch.Participant { Id = slot, Name = "NPC " + slot, Color = color }, state, starts);
+        bot.InitializeOnline(this, new FuchuBattleMatch.Participant { Id = slot, Name = "NPC " + slot, Color = color, ColorName = FuchuOnlineConnection.DisplayColorName(slot) }, state, starts);
         return bot;
     }
 }

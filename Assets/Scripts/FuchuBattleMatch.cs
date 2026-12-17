@@ -16,6 +16,7 @@ public sealed class FuchuBattleMatch : MonoBehaviour
         internal Transform Character;
         internal FuchuWalkingTerritory Territory;
         internal double MovementPoints;
+        internal double ToughnessPoints;
         internal double StaminaCapacityPoints;
     }
 
@@ -30,6 +31,15 @@ public sealed class FuchuBattleMatch : MonoBehaviour
     internal IReadOnlyList<Participant> Players => players;
     internal Material[] BuildingMaterials { get; private set; }
     internal int Version { get; private set; }
+
+    internal void CollectKnockbackOpponents(FuchuKnockback.Strike strike, Vector3 direction, int attackerToughness)
+    {
+        foreach (var bot in bots)
+        {
+            if (bot == null || !bot.isActiveAndEnabled || bot.ToughnessLevel > attackerToughness) continue;
+            strike.AddTarget(bot.transform.position, () => bot.Knockback(direction));
+        }
+    }
 
     internal FuchuWalkingTerritory Initialize(FuchuWalkController controller, MeshRenderer localVisual)
     {
@@ -59,6 +69,7 @@ public sealed class FuchuBattleMatch : MonoBehaviour
         }
         players[0].Character = controller.transform;
         Tint(localVisual, colors[0]);
+        controller.SetRecorderColor(names[0]);
         CreateBots();
         return players[0].Territory;
     }

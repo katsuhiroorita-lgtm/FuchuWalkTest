@@ -128,6 +128,7 @@ internal sealed class FuchuTerritoryBuildings : IDisposable
         foreach (FuchuBattleMatch.Participant participant in match.Players)
         {
             participant.MovementPoints = 0.0;
+            participant.ToughnessPoints = 0.0;
             participant.StaminaCapacityPoints = 0.0;
         }
         foreach (var entry in knownBuildings)
@@ -138,11 +139,13 @@ internal sealed class FuchuTerritoryBuildings : IDisposable
             FuchuBuildingEffects.EffectKind effect = effects.GetEffect(entry.Key);
             if (effect == FuchuBuildingEffects.EffectKind.Movement)
                 match.Players[owner].MovementPoints += building.Points / 10.0;
+            else if (effect == FuchuBuildingEffects.EffectKind.Toughness)
+                match.Players[owner].ToughnessPoints += building.Points / 10.0;
             else if (effect == FuchuBuildingEffects.EffectKind.StaminaCapacity)
                 match.Players[owner].StaminaCapacityPoints += building.Points;
             if (owner != 0) continue;
             TotalPoints += building.Points;
-            switch (effects.GetEffect(entry.Key))
+            switch (effect)
             {
                 case FuchuBuildingEffects.EffectKind.Movement:
                     movementBuildingPoints += building.Points;

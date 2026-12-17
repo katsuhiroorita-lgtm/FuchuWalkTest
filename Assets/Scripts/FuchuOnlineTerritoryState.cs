@@ -32,7 +32,7 @@ internal sealed class FuchuOnlineTerritoryState
         internal double SlowUntil;
         internal double MaxStamina => FuchuWalkController.BaseStamina + StaminaCapacityPoints;
         internal int SpeedLevel => 1 + (int)Math.Min(30.0, Math.Floor(MovementPoints / FuchuWalkController.PointsPerSprintBonus));
-        internal int ToughnessLevel => 1 + (int)Math.Min(5.0, Math.Floor(ToughnessPoints / 500.0));
+        internal int ToughnessLevel => FuchuWalkController.ToughnessLevelFor(ToughnessPoints);
     }
     internal struct TrailEvent
     {
@@ -74,7 +74,7 @@ internal sealed class FuchuOnlineTerritoryState
     internal void ClaimNpcLoop(int slot, List<Vector2> polygon)
     {
         if (!Playing || !Players[slot].IsNpc) return;
-        if (Players[slot].Shape.AdditionalSquareMeters(polygon) >= 2.0 && Players[slot].Shape.TryClaimLoop(polygon, out _))
+        if (Players[slot].Shape.TryClaimLoop(polygon, out _))
             ApplyClaim(slot);
         ClearTrail(slot);
     }
@@ -151,11 +151,21 @@ internal sealed class FuchuOnlineTerritoryState
         if (reset || (point - Center).sqrMagnitude > 1000000f || p.Trail.Count >= MaxTrailPoints) ClearTrail(slot);
         if ((point - Center).sqrMagnitude > 1000000f) return;
         if (p.Trail.Count > 0 && (p.Trail[p.Trail.Count - 1] - point).sqrMagnitude < 0.09f) return;
-        if (evaluateClaims && p.Shape.TryClaimWalkStep(p.Trail, point, 0.6f, out _))
+        const float closeDistance = 0.6f;
+        if (evaluateClaims && p.Shape.TryClaimWalkStep(p.Trail, point, closeDistance, out _, out Vector2 closure))
         {
             ApplyClaim(slot);
             ClearTrail(slot);
+            AppendTrailPoint(slot, closure);
+            p.Shape.TrackAfterClaim(p.Trail, point, closeDistance);
+            if ((closure - point).sqrMagnitude < 0.000001f) return;
         }
+        AppendTrailPoint(slot, point);
+    }
+
+    private void AppendTrailPoint(int slot, Vector2 point)
+    {
+        Participant p = Players[slot];
         p.Trail.Add(point);
         TrailEvents.Add(new TrailEvent { Slot = (byte)slot, Generation = p.TrailGeneration, Point = point, HasPoint = true });
     }

@@ -52,6 +52,7 @@ public sealed class FuchuBattleNpc : MonoBehaviour
     private const int MaxRoamingTrailPoints = 1024;
     private static readonly ProfilerMarker TrailMarker = new ProfilerMarker("FuchuBattleNpc.RecordTrail");
     private static readonly ProfilerMarker LoopMarker = new ProfilerMarker("FuchuBattleNpc.CompleteLoop");
+    private FuchuRecorderVisual recorderVisual;
     private MeshFilter visual;
     private MeshRenderer visualRenderer;
     private float phase;
@@ -106,6 +107,7 @@ public sealed class FuchuBattleNpc : MonoBehaviour
             visualRenderer = obj.GetComponent<MeshRenderer>();
             FuchuResidentSpawner.BuildPlayerVisual(visual, visualRenderer);
             FuchuBattleMatch.Tint(visualRenderer, owner.Color);
+            recorderVisual = FuchuRecorderVisual.Attach(transform, visualRenderer, owner.ColorName);
         }
         if (route == null || route.Count < 3)
         {
@@ -252,7 +254,7 @@ public sealed class FuchuBattleNpc : MonoBehaviour
                 }
                 double added = Shape.AdditionalSquareMeters(polygon);
                 float score = (float)added / (1f + candidate.Cost * 0.05f);
-                if (added >= 2.0 && score > bestScore)
+                if (added > 0.0 && score > bestScore)
                 {
                     selected = candidate.Loop;
                     selectedEntry = candidate.Entry;
@@ -388,6 +390,18 @@ public sealed class FuchuBattleNpc : MonoBehaviour
         }
     }
 
+    private float knockbackUntil;
+    internal int ToughnessLevel => FuchuWalkController.ToughnessLevelFor(onlineState != null
+        ? OnlineOwner.ToughnessPoints : participant.ToughnessPoints);
+
+    internal void Knockback(Vector3 worldDirection)
+    {
+        transform.position = FuchuKnockback.Push(transform.position, worldDirection);
+        knockbackUntil = Time.time + 0.2f;
+        ClearTrail();
+        if (onlineState != null) OnlineOwner.Position = transform.localPosition;
+    }
+
     private void Update()
     {
         if ((onlineState == null ? player == null || !player.IsPlaying : !onlineState.Playing) || route == null || Time.deltaTime <= 0f) return;
@@ -411,6 +425,7 @@ public sealed class FuchuBattleNpc : MonoBehaviour
                 ClearTrail();
             }
         }
+        if (Time.time < knockbackUntil) return;
         if (planning) return;
         stamina = Math.Min(stamina, MaxStamina);
         sprintBonus = Mathf.Min(sprintBonus, SpeedLevel - 1);
@@ -468,8 +483,9 @@ public sealed class FuchuBattleNpc : MonoBehaviour
         if (onlineState != null)
             onlineState.ProcessMovement(participant.Id, transform.localPosition, moved > 0 && OnlineOwner.Stamina > 0,
                 Time.deltaTime, false, 0, BaseSprintSpeed, ServerTime < OnlineOwner.SlowUntil ? 0.5f : 1f);
+        if (recorderVisual != null) recorderVisual.Animate(moved / Time.deltaTime, stamina > 0, false, true);
         phase += moved * 3f;
-        if (visual != null) visual.transform.localPosition = Vector3.up * Mathf.Abs(Mathf.Sin(phase)) * 0.025f;
+        if (visual != null && recorderVisual == null) visual.transform.localPosition = Vector3.up * Mathf.Abs(Mathf.Sin(phase)) * 0.025f;
     }
 
     internal static List<List<int>> FindLoops(FuchuResidentSpawner.TriangleNode[] nodes)

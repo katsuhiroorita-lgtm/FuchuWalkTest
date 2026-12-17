@@ -1,8 +1,70 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>Animates a struck resident or car, then removes it using gameplay time.</summary>
 public sealed class FuchuKnockback : MonoBehaviour
 {
+    internal const double StaminaCost = 10;
+    internal const float AttackRange = 5f;
+    internal const float StopDistance = 1f;
+    internal const float FlightSeconds = 1.2f;
+
+    internal sealed class Strike
+    {
+        private readonly Vector3 origin, direction;
+        private readonly List<Action> hits = new List<Action>();
+        private Vector3 nearestOffset;
+        private float nearestDistance = float.PositiveInfinity;
+
+        internal Strike(Vector3 origin, Vector3 direction)
+        {
+            this.origin = origin;
+            this.direction = direction;
+        }
+
+        internal void AddTarget(Vector3 position, Action hit)
+        {
+            if (!InReach(origin, direction, position)) return;
+            Vector3 offset = position - origin;
+            offset.y = 0;
+            float distance = offset.magnitude;
+            float approach = Mathf.Max(0, distance - StopDistance);
+            if (approach > 0 && AllowedDistance(origin, offset.normalized, approach) < approach) return;
+            hits.Add(hit);
+            if (distance >= nearestDistance) return;
+            nearestDistance = distance;
+            nearestOffset = offset;
+        }
+
+        internal Vector3 Approach => nearestDistance > StopDistance && hits.Count > 0
+            ? nearestOffset.normalized * (nearestDistance - StopDistance) : Vector3.zero;
+
+        internal void Apply()
+        {
+            foreach (var hit in hits) hit();
+        }
+    }
+
+    internal static bool InReach(Vector3 origin, Vector3 direction, Vector3 target)
+    {
+        Vector3 offset = target - origin;
+        if (Mathf.Abs(offset.y) > 1.5f) return false;
+        offset.y = 0;
+        return offset.sqrMagnitude <= AttackRange * AttackRange &&
+            (offset.sqrMagnitude < 0.01f || Vector3.Dot(offset.normalized, direction) >= 0.5f);
+    }
+
+    internal static Vector3 Push(Vector3 position, Vector3 direction) =>
+        position + direction * AllowedDistance(position, direction, 2f);
+
+    private static float AllowedDistance(Vector3 position, Vector3 direction, float distance)
+    {
+        if (Physics.SphereCast(position + Vector3.up * 0.8f, 0.3f, direction, out RaycastHit hit,
+            distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            return Mathf.Max(0, hit.distance - 0.05f);
+        return distance;
+    }
     private Vector3 velocity;
     private Vector3 spin;
     private Vector3 up;
@@ -26,6 +88,6 @@ public sealed class FuchuKnockback : MonoBehaviour
         transform.position += velocity * deltaTime;
         transform.Rotate(spin * deltaTime, Space.Self);
         elapsed += deltaTime;
-        if (elapsed >= 1.2f) Destroy(gameObject);
+        if (elapsed >= FlightSeconds) Destroy(gameObject);
     }
 }

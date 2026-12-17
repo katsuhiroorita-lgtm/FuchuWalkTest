@@ -16,6 +16,8 @@ internal sealed class FuchuOnlineMatch : IDisposable
         internal readonly bool WasActive;
         internal Vector3 Previous;
         internal byte Touching;
+        internal double KnockbackAt = -1;
+        internal Vector3 KnockbackOrigin, KnockbackDirection;
         internal Actor(Transform root, Transform visual, byte kind, Vector3 size)
         {
             Root = root; Visual = visual; Kind = kind; Size = size;
@@ -81,7 +83,64 @@ internal sealed class FuchuOnlineMatch : IDisposable
     internal void ResetRound()
     {
         for (int slot = 0; slot < bots.Length; slot++) HumanJoined(slot);
-        foreach (var actor in actors) actor.Root.gameObject.SetActive(actor.WasActive);
+        foreach (var actor in actors)
+        {
+            if (actor.KnockbackAt >= 0) actor.Root.position = actor.KnockbackOrigin;
+            actor.KnockbackAt = -1;
+            actor.Root.gameObject.SetActive(actor.WasActive);
+        }
+    }
+
+    internal void TryKnockback(int slot, Vector3 localDirection)
+    {
+        var state = sync.State;
+        var attacker = state.Players[slot];
+        if (!state.Playing || attacker.Stamina < FuchuKnockback.StaminaCost) return;
+        attacker.Stamina -= FuchuKnockback.StaminaCost;
+        Vector3 origin = simulation.Root.TransformPoint(attacker.Position);
+        Vector3 direction = simulation.Root.TransformDirection(localDirection).normalized;
+        double now = network.ServerTime.Time;
+        var strike = new FuchuKnockback.Strike(origin, direction);
+        for (int i = 0; i < state.Players.Length; i++)
+        {
+            var target = state.Players[i];
+            if (i == slot || !target.Active || !target.HasPosition || target.ToughnessLevel > attacker.ToughnessLevel) continue;
+            Vector3 position = simulation.Root.TransformPoint(target.Position);
+            int targetSlot = i;
+            if (target.IsNpc)
+            {
+                var bot = bots[i];
+                if (bot == null) continue;
+                strike.AddTarget(position, () =>
+                {
+                    bot.Knockback(direction);
+                    hadPlayer[targetSlot] = false;
+                });
+            }
+            else strike.AddTarget(position, () => CorrectPosition(targetSlot, FuchuKnockback.Push(position, direction)));
+        }
+        foreach (var actor in actors)
+        {
+            if (actor.Kind < 3 || !actor.Root.gameObject.activeSelf || actor.KnockbackAt >= 0) continue;
+            strike.AddTarget(actor.Root.position, () =>
+            {
+                actor.KnockbackAt = now;
+                actor.KnockbackOrigin = actor.Root.position;
+                actor.KnockbackDirection = direction;
+            });
+        }
+        Vector3 approach = strike.Approach;
+        if (approach != Vector3.zero) CorrectPosition(slot, origin + approach);
+        strike.Apply();
+    }
+
+    private void CorrectPosition(int slot, Vector3 worldPosition)
+    {
+        var target = sync.State.Players[slot];
+        target.Position = target.CorrectionPosition = simulation.Root.InverseTransformPoint(worldPosition);
+        target.CorrectionVersion++;
+        sync.State.ClearTrail(slot);
+        hadPlayer[slot] = false;
     }
     internal void FillSlot(int slot)
     {
@@ -126,7 +185,20 @@ internal sealed class FuchuOnlineMatch : IDisposable
             foreach (var source in sources) source.enabled = playing;
             wasPlaying = playing;
         }
-        if (playing) DetectContacts();
+        if (playing)
+        {
+            foreach (var actor in actors)
+            {
+                if (actor.KnockbackAt < 0 || !actor.Root.gameObject.activeSelf) continue;
+                float elapsed = (float)(network.ServerTime.Time - actor.KnockbackAt);
+                if (elapsed >= FuchuKnockback.FlightSeconds)
+                    actor.Root.gameObject.SetActive(false);
+                else
+                    actor.Root.position = actor.KnockbackOrigin + actor.KnockbackDirection * (12f * elapsed)
+                        + Vector3.up * (9f * elapsed - 7f * elapsed * elapsed);
+            }
+            DetectContacts();
+        }
         if (Time.unscaledTime < nextWorldSend) return;
         nextWorldSend = Time.unscaledTime + 0.1f;
         worldSequence++;
@@ -163,7 +235,7 @@ internal sealed class FuchuOnlineMatch : IDisposable
             if ((center - previous).sqrMagnitude > 100f) previous = center;
             foreach (var actor in actors)
             {
-                if (!actor.Root.gameObject.activeSelf) continue;
+                if (!actor.Root.gameObject.activeSelf || actor.KnockbackAt >= 0) continue;
                 Vector3 to = actor.Visual.InverseTransformPoint(center);
                 // Test relative motion so moving vehicles also sweep over stationary players.
                 Vector3 from = actor.Visual.InverseTransformPoint(previous + actor.Root.position - actor.Previous);

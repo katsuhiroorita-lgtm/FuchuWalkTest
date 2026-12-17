@@ -106,17 +106,24 @@ public sealed class FuchuWalkingTerritory : MonoBehaviour
         if (!TryGroundPoint(point, TrailHeight, out Vector3 groundPoint))
             return;
 
-        if (evaluateClaims && (shape.TryClaimAgainstBoundary(trail, point, CloseDistance, out Paths64 triangles) ||
-            (trail.Count >= 5 && TryCloseTrail(point, out triangles))))
+        if (evaluateClaims && shape.TryClaimWalkStep(trail, point, CloseDistance, out Paths64 triangles, out Vector2 closure))
         {
             match.Claim(this, shape.LastClaim);
             DrawClaimedGround(triangles, groundPoint.y);
             buildings?.RefreshLoadedBuildings();
             ClearOpenTrail();
-            // A new trail may start on the border that was just confirmed.
-            shape.TryClaimAgainstBoundary(trail, point, CloseDistance, out _);
+            Vector3 closureGround = new Vector3(closure.x, groundPoint.y, closure.y);
+            if (TryGroundPoint(closure, TrailHeight, out Vector3 projectedClosure)) closureGround = projectedClosure;
+            AppendGroundStep(closure, closureGround);
+            shape.TrackAfterClaim(trail, point, CloseDistance);
+            if ((closure - point).sqrMagnitude < 0.000001f) return;
         }
 
+        AppendGroundStep(point, groundPoint);
+    }
+
+    private void AppendGroundStep(Vector2 point, Vector3 groundPoint)
+    {
         lastTrailHeight = groundPoint.y;
         trail.Add(point);
         openLine.positionCount = trail.Count;
@@ -255,43 +262,6 @@ public sealed class FuchuWalkingTerritory : MonoBehaviour
     {
         runFinished = true;
         ClearOpenTrail();
-    }
-
-    private bool TryCloseTrail(Vector2 point, out Paths64 triangles)
-    {
-        Vector2 last = trail[trail.Count - 1];
-        Vector2 step = point - last;
-        var crossings = new List<(float Order, int Segment, Vector2 Point)>();
-        for (int i = 0; i < trail.Count - 4; i++)
-        {
-            Vector2 edge = trail[i + 1] - trail[i];
-            if (FuchuTerritoryShape.TryIntersect(last, step, trail[i], edge, out float alongStep))
-            {
-                crossings.Add((alongStep, i, last + step * alongStep));
-                continue;
-            }
-            // Allow reconnecting to the visible stroke without hitting its exact centerline.
-            Vector2 closest = trail[i] + edge * Mathf.Clamp01(Vector2.Dot(point - trail[i], edge) / edge.sqrMagnitude);
-            float distance = Vector2.Distance(closest, point);
-            if (distance <= CloseDistance && Vector2.Distance(closest, last) > distance)
-                crossings.Add((1f + distance, i, closest));
-        }
-
-        crossings.Sort((a, b) => a.Order.CompareTo(b.Order));
-        foreach (var crossing in crossings)
-        {
-            var polygon = new List<Vector2> { crossing.Point };
-            for (int i = crossing.Segment + 1; i < trail.Count; i++)
-            {
-                if ((trail[i] - polygon[polygon.Count - 1]).sqrMagnitude > 0.000001f)
-                    polygon.Add(trail[i]);
-            }
-            if ((polygon[0] - polygon[polygon.Count - 1]).sqrMagnitude < 0.000001f)
-                polygon.RemoveAt(polygon.Count - 1);
-            if (shape.TryClaimLoop(polygon, out triangles)) return true;
-        }
-        triangles = null;
-        return false;
     }
 
     private void RedrawBorders(float fallbackHeight)

@@ -121,6 +121,18 @@ public sealed class FuchuResidentSpawner : MonoBehaviour
         if (!FuchuLocalServer.Active && (player == null || !player.IsOnlineExploration)) DetectPlayerCollision();
     }
 
+    internal void CollectKnockbackResidents(FuchuKnockback.Strike strike, Transform attacker)
+    {
+        foreach (var resident in residents)
+        {
+            strike.AddTarget(resident.Root.position, () =>
+            {
+                FuchuKnockback.Launch(resident.Root, attacker);
+                residents.Remove(resident);
+            });
+        }
+    }
+
     private void DetectPlayerCollision()
     {
         if (player == null || playerCharacter == null || !player.IsPlaying)

@@ -34,6 +34,7 @@ public sealed class FuchuWalkHud : MonoBehaviour
     private GUIStyle headingStyle;
     private GUIStyle textStyle;
     private GUIStyle resultTitleStyle;
+    private FuchuFieldMap fieldMap;
 
     internal static bool ShowBuildingIds { get; private set; }
 
@@ -112,6 +113,12 @@ public sealed class FuchuWalkHud : MonoBehaviour
     private void OnGUI()
     {
         EnsureStyles();
+        if (player != null && (player.IsPlaying || player.RunFinished) &&
+            Keyboard.current != null && Keyboard.current.tabKey.isPressed)
+        {
+            DrawFieldMap();
+            return;
+        }
         if (player != null && (!player.IsPlaying || player.MenuOpen))
         {
             DrawMenuScreen();
@@ -146,6 +153,40 @@ public sealed class FuchuWalkHud : MonoBehaviour
                 "出典：3D都市モデル（Project PLATEAU）東京都府中市（2025年度）\n建物・地形・道路データを加工して作成\n配布元：G空間情報センター／利用条件は配布ページを参照\n施設名の一部は府中市オープンデータ（公共施設・観光施設一覧）をもとに照合",
                 textStyle);
         }
+    }
+
+    private void DrawFieldMap()
+    {
+        if (Event.current.type != EventType.Repaint) return;
+        int previousDepth = GUI.depth;
+        Color previousColor = GUI.color;
+        GUI.depth = int.MinValue;
+        GUI.color = new Color32(10, 18, 24, 255);
+        GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), whiteTexture);
+        GUI.color = Color.white;
+        float side = Mathf.Max(1f, Mathf.Min(Screen.width - 32f, Screen.height - 92f));
+        var frame = new Rect((Screen.width - side) * 0.5f, (Screen.height - side) * 0.5f, side, side);
+        fieldMap ??= new FuchuFieldMap(player);
+        GUI.DrawTexture(frame, fieldMap.UpdateImage(player));
+        GUI.Label(new Rect(frame.x, frame.y - 36f, frame.width, 32f), "フィールドマップ", resultTitleStyle);
+        var marker = fieldMap.Marker(player.transform.localPosition);
+        if ((marker - new Vector2(0.5f, 0.5f)).sqrMagnitude <= 0.25f)
+        {
+            Vector2 point = frame.position + Vector2.Scale(marker, frame.size);
+            GUI.DrawTexture(new Rect(point.x - 4f, point.y - 4f, 8f, 8f), whiteTexture);
+        }
+        int flagSlot = player.IsOnlineExploration ? player.Online.LocalSlot : 0;
+        if (player.FlagMarkers != null && player.FlagMarkers.TryGet(flagSlot, out Vector3 flagPosition))
+        {
+            Vector2 flagPoint = frame.position + Vector2.Scale(fieldMap.Marker(flagPosition), frame.size);
+            GUI.color = player.IsOnlineExploration ? FuchuOnlineConnection.DisplayColor(flagSlot) : player.Battle.Players[0].Color;
+            GUI.DrawTexture(new Rect(flagPoint.x, flagPoint.y-12, 2, 14), whiteTexture);
+            GUI.DrawTexture(new Rect(flagPoint.x+2, flagPoint.y-12, 9, 6), whiteTexture);
+            GUI.color = Color.white;
+        }
+        GUI.Label(new Rect(frame.x, frame.yMax + 6f, frame.width, 26f), "白点：現在地　旗：自分のマーカー　Tabを離すと閉じる", textStyle);
+        GUI.color = previousColor;
+        GUI.depth = previousDepth;
     }
 
     private void DrawOnlineCountdown()
@@ -266,13 +307,13 @@ public sealed class FuchuWalkHud : MonoBehaviour
         if (GUI.Button(new Rect(120, 296, 240, 44), "Option")) optionsVisible = true;
         GUI.enabled = previousEnabled;
         GUI.Label(new Rect(24, 359, 432, 26), "操作説明", headingStyle);
-        string guide = "W / A / S / D：移動　マウス：視点変更\nShift：ダッシュ　Space：ジャンプ\nEsc：メニュー開閉　F2：出典表示\nF5：今回の開始地点へ戻る";
+        string guide = "W / A / S / D：移動　マウス：視点変更\nShift：ダッシュ　Space：ジャンプ\n右クリック：狙った場所へ旗を設置（1人1個）\nEsc：メニュー開閉　F2：出典表示\nF5：今回の開始地点へ戻る";
 #if UNITY_EDITOR
         guide += "\n開発用：F3 雨切替／F4 時間設定";
 #endif
-        GUI.Label(new Rect(24, 393, 432, 130), guide, textStyle);
-        GUI.Label(new Rect(24, 520, 432, 22), "メニュー中もゲームは進行します", textStyle);
-        GUI.Label(new Rect(24, 548, 432, 22), "時刻 " + FormatTime() + "　天気 " + WeatherName(), textStyle);
+        GUI.Label(new Rect(24, 393, 432, 146), guide, textStyle);
+        GUI.Label(new Rect(24, 544, 432, 22), "メニュー中もゲームは進行します", textStyle);
+        GUI.Label(new Rect(24, 572, 432, 22), "時刻 " + FormatTime() + "　天気 " + WeatherName(), textStyle);
     }
 
     private void DrawOptions()
@@ -675,6 +716,7 @@ public sealed class FuchuWalkHud : MonoBehaviour
 
     private void OnDestroy()
     {
+        fieldMap?.Dispose();
         if (cloudMaterial != null) Destroy(cloudMaterial);
         if (starMaterial != null) Destroy(starMaterial);
         if (cloudTexture != null) Destroy(cloudTexture);

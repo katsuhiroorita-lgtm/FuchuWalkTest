@@ -56,6 +56,18 @@ public sealed class FuchuWalkController : MonoBehaviour
     private Quaternion startingRotation;
     private MeshFilter playerMesh;
     private MeshRenderer playerRenderer;
+    private FuchuRecorderVisual recorderVisual;
+    internal uint VisualJumpSequence { get; private set; }
+    internal bool VisualGrounded => characterController != null && characterController.isGrounded;
+    internal bool VisualSprinting { get; private set; }
+    internal string RecorderColorName { get; private set; }
+    internal void SetRecorderColor(string colorName)
+    {
+        if (RecorderColorName == colorName && recorderVisual != null) return;
+        RecorderColorName = colorName;
+        if (playerMesh != null) playerMesh.transform.localPosition = Vector3.up * playerFootHeight;
+        recorderVisual = FuchuRecorderVisual.Attach(transform, playerRenderer, colorName);
+    }
     private float playerFootHeight;
     private float stepPhase;
     private float sprintBonus;
@@ -121,7 +133,8 @@ public sealed class FuchuWalkController : MonoBehaviour
     private readonly List<(GameObject Object, bool Active)> offlineObjects = new List<(GameObject, bool)>();
     internal FuchuBattleMatch Battle { get; private set; }
     internal FuchuBuildingEffects BuildingEffects { get; private set; }
-    public int ToughnessLevel => 1 + (int)System.Math.Min(5.0, System.Math.Floor(ToughnessPoints / 500.0));
+    public int ToughnessLevel => ToughnessLevelFor(ToughnessPoints);
+    internal static int ToughnessLevelFor(double points) => 1 + (int)System.Math.Min(5.0, System.Math.Floor(points / 500.0));
     internal FuchuStaminaItems RecoveryItems { get; private set; }
     internal float WalkingSpeed => walkSpeed;
     internal float BaseSprintSpeed => sprintSpeed;
@@ -168,6 +181,8 @@ public sealed class FuchuWalkController : MonoBehaviour
         UpdateCamera();
         Online = gameObject.AddComponent<FuchuOnlineConnection>();
         Online.Initialize(this, playerRenderer);
+        FlagMarkers = gameObject.AddComponent<FuchuFlagMarkers>();
+        FlagMarkers.Initialize(this, cameraTransform != null ? cameraTransform.GetComponent<Camera>() : Camera.main);
         bool startImmediately = startAfterReload;
         startAfterReload = false;
         if (startImmediately || walkHud == null || !walkHud.isActiveAndEnabled)
@@ -175,6 +190,8 @@ public sealed class FuchuWalkController : MonoBehaviour
         else
             PauseForMenu();
     }
+
+    internal FuchuFlagMarkers FlagMarkers { get; private set; }
 
     internal void BeginRun()
     {
@@ -358,8 +375,9 @@ public sealed class FuchuWalkController : MonoBehaviour
         }
 
         Mouse mouse = Mouse.current;
-        if (!MenuOpen && mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked &&
-            (walkHud == null || !walkHud.TimeMenuVisible))
+        bool leftClick = !MenuOpen && mouse != null && mouse.leftButton.wasPressedThisFrame;
+        bool attackClick = leftClick && Cursor.lockState == CursorLockMode.Locked;
+        if (leftClick && Cursor.lockState != CursorLockMode.Locked && (walkHud == null || !walkHud.TimeMenuVisible))
         {
             LockCursor();
         }
@@ -393,11 +411,16 @@ public sealed class FuchuWalkController : MonoBehaviour
         if (IsOnlineExploration ? Online.LocalSlowed : Time.time < slowedUntil) speed *= 0.5f;
         Vector3 horizontalMove = (transform.right * input.x + transform.forward * input.y) * speed;
 
+        bool jumped = false;
         if (characterController.isGrounded)
         {
             verticalSpeed = -2f;
             if (!MenuOpen && keyboard.spaceKey.wasPressedThisFrame)
+            {
                 verticalSpeed = Mathf.Sqrt(jumpHeight * -2f * gravity);
+                jumped = true;
+                VisualJumpSequence++;
+            }
         }
         else
         {
@@ -407,16 +430,23 @@ public sealed class FuchuWalkController : MonoBehaviour
         Vector3 velocity = horizontalMove + Vector3.up * verticalSpeed;
         characterController.Move(velocity * Time.deltaTime);
 
+        VisualSprinting = sprinting;
         float groundSpeed = Vector3.ProjectOnPlane(characterController.velocity, transform.up).magnitude;
+        if (!IsOnlineExploration && groundSpeed > 0.05f) territory.RecordGroundStep(transform.position);
+        if (attackClick && input != Vector2.zero && groundSpeed > 0.05f && Stamina >= FuchuKnockback.StaminaCost)
+        {
+            if (IsOnlineExploration) Online.RequestKnockback();
+            else TryOfflineKnockback(horizontalMove.normalized);
+        }
         if (sprinting && groundSpeed > 0.05f)
         {
             double spent = System.Math.Min(Stamina, SprintStaminaPerSecond * Time.deltaTime);
             Stamina -= spent;
             if (IsOnlineExploration) unsentOnlineStaminaCost += spent;
         }
-        if (!IsOnlineExploration && groundSpeed > 0.05f) territory.RecordGroundStep(transform.position);
         SyncOwnedGrowth();
-        if (characterController.isGrounded && groundSpeed > 0.05f)
+        if (recorderVisual != null) recorderVisual.Animate(groundSpeed, sprinting, jumped, characterController.isGrounded);
+        if (recorderVisual == null && characterController.isGrounded && groundSpeed > 0.05f)
         {
             stepPhase = Mathf.Repeat(stepPhase + groundSpeed * Time.deltaTime * 3f, Mathf.PI * 2f);
             playerMesh.transform.localPosition = Vector3.up * (playerFootHeight + Mathf.Abs(Mathf.Sin(stepPhase)) * 0.025f);
@@ -426,6 +456,22 @@ public sealed class FuchuWalkController : MonoBehaviour
             stepPhase = 0f;
             playerMesh.transform.localPosition = Vector3.up * playerFootHeight;
         }
+    }
+
+    private void TryOfflineKnockback(Vector3 direction)
+    {
+        Stamina -= FuchuKnockback.StaminaCost;
+        var strike = new FuchuKnockback.Strike(transform.position, direction);
+        Battle.CollectKnockbackOpponents(strike, direction, ToughnessLevel);
+        foreach (var spawner in FindObjectsByType<FuchuResidentSpawner>(FindObjectsSortMode.None))
+            spawner.CollectKnockbackResidents(strike, transform);
+        Vector3 approach = strike.Approach;
+        if (approach != Vector3.zero)
+        {
+            characterController.Move(approach);
+            territory.ClearOpenTrail();
+        }
+        strike.Apply();
     }
 
     internal void SyncOwnedGrowth()

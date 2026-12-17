@@ -8,7 +8,6 @@ internal sealed class FuchuTerritoryShape
 {
     private const double UnitsPerMeter = 1000.0;
     private const double UnitsPerSquareMeter = UnitsPerMeter * UnitsPerMeter;
-    private const double MinimumArea = 2.0 * UnitsPerSquareMeter;
     private Paths64 paths = new Paths64();
     private readonly List<List<Vector2>> contours = new List<List<Vector2>>();
     private readonly List<Rect> bounds = new List<Rect>();
@@ -31,13 +30,15 @@ internal sealed class FuchuTerritoryShape
     internal Paths64 CopyPaths() => new Paths64(paths.ConvertAll(path => new Path64(path)));
     internal void ReplaceFromAuthority(Paths64 authoritative) => SetPaths(authoritative);
 
-    internal bool TryClaimWalkStep(List<Vector2> trail, Vector2 point, float closeDistance, out Paths64 triangles)
+    internal bool TryClaimWalkStep(List<Vector2> trail, Vector2 point, float closeDistance,
+        out Paths64 triangles, out Vector2 closure)
     {
-        if (TryClaimAgainstBoundary(trail, point, closeDistance, out triangles)) return true;
-        if (trail.Count < 5) return false;
+        if (TryClaimAgainstBoundary(trail, point, closeDistance, out triangles, out closure)) return true;
+        if (trail.Count < 3) return false;
         Vector2 last = trail[trail.Count - 1];
         Vector2 step = point - last;
-        for (int i = 0; i < trail.Count - 4; i++)
+        var hits = new List<(float Along, int Segment, Vector2 Contact)>();
+        for (int i = 0; i < trail.Count - 2; i++)
         {
             Vector2 a = trail[i], b = trail[i + 1];
             if (Mathf.Max(a.x, b.x) + closeDistance < Mathf.Min(last.x, point.x) ||
@@ -46,17 +47,19 @@ internal sealed class FuchuTerritoryShape
                 Mathf.Min(a.y, b.y) - closeDistance > Mathf.Max(last.y, point.y)) continue;
             Vector2 edge = b - a;
             if (edge.sqrMagnitude < 0.000001f) continue;
-            Vector2 crossing;
-            if (TryIntersect(last, step, a, edge, out float along)) crossing = last + step * along;
-            else
-            {
-                crossing = a + edge * Mathf.Clamp01(Vector2.Dot(point - a, edge) / edge.sqrMagnitude);
-                float distance = Vector2.Distance(crossing, point);
-                if (distance > closeDistance || Vector2.Distance(crossing, last) <= distance) continue;
-            }
-            var polygon = new List<Vector2>(trail.Count - i) { crossing };
-            for (int j = i + 1; j < trail.Count; j++) polygon.Add(trail[j]);
-            if (TryClaimLoop(polygon, out triangles)) return true;
+            if (TryStepContact(last, step, a, edge, closeDistance, out float along, out Vector2 contact))
+                hits.Add((along, i, contact));
+        }
+        hits.Sort((a, b) => a.Along.CompareTo(b.Along));
+        foreach (var hit in hits)
+        {
+            var polygon = new List<Vector2>(trail.Count - hit.Segment) { hit.Contact };
+            for (int j = hit.Segment + 1; j < trail.Count; j++) polygon.Add(trail[j]);
+            Vector2 stepContact = last + step * hit.Along;
+            if ((stepContact - hit.Contact).sqrMagnitude > 0.000001f) polygon.Add(stepContact);
+            if (!TryClaimLoop(polygon, out triangles)) continue;
+            closure = stepContact;
+            return true;
         }
         triangles = null;
         return false;
@@ -67,7 +70,7 @@ internal sealed class FuchuTerritoryShape
     internal bool Remove(Paths64 claimed)
     {
         Paths64 remaining = Clipper.Difference(paths, claimed, FillRule.NonZero);
-        if (System.Math.Abs(Clipper.Area(remaining) - Clipper.Area(paths)) < 1.0) return false;
+        if (Clipper.Area(remaining) >= Clipper.Area(paths)) return false;
         SetPaths(remaining);
         return true;
     }
@@ -124,9 +127,11 @@ internal sealed class FuchuTerritoryShape
         return TryClaim(Normalize(ToPath(polygon)), out triangles);
     }
 
-    public bool TryClaimAgainstBoundary(List<Vector2> trail, Vector2 point, float snapDistance, out Paths64 triangles)
+    private bool TryClaimAgainstBoundary(List<Vector2> trail, Vector2 point, float snapDistance,
+        out Paths64 triangles, out Vector2 closure)
     {
         triangles = null;
+        closure = point;
         if (contours.Count == 0) return false;
         Vector2 last = trail.Count > 0 ? trail[trail.Count - 1] : point;
         List<Contact> contacts = FindContacts(last, point, trail.Count, snapDistance);
@@ -134,9 +139,16 @@ internal sealed class FuchuTerritoryShape
         foreach (Contact contact in contacts)
         {
             RecordOutsideSegment(last, point, previous, contact.AlongStep);
-            if (walkedOutside && departure is Contact start && trail.Count - start.TrailIndex >= 2)
+            // A short crossing can enclose ground with the existing boundary even when both
+            // contacts occur in one sampled step. Positive polygon area, not sample count,
+            // determines whether that pocket is a valid claim.
+            if (walkedOutside && departure is Contact start)
             {
-                if (TryClaimFromBoundaryLink(trail, start, contact, out triangles)) return true;
+                if (TryClaimFromBoundaryLink(trail, start, contact, out triangles))
+                {
+                    closure = Vector2.Lerp(last, point, contact.AlongStep);
+                    return true;
+                }
                 if (start.Contour != contact.Contour) boundaryLinks.Add((start, contact));
             }
             departure = contact;
@@ -173,6 +185,15 @@ internal sealed class FuchuTerritoryShape
                 Vector2 edge = contour[(edgeIndex + 1) % contour.Count] - a;
                 if (TryIntersect(last, step, a, edge, out float along))
                     contacts.Add(new Contact(i, edgeIndex, trailIndex, last + step * along, along));
+                else if (TryStepContact(last, step, a, edge, snapDistance, out along, out Vector2 swept))
+                {
+                    float gap = (last + step * along - swept).sqrMagnitude;
+                    if (gap <= nearestDistance)
+                    {
+                        nearestDistance = gap;
+                        nearest = new Contact(i, edgeIndex, trailIndex, swept, along);
+                    }
+                }
 
                 if (edge.sqrMagnitude == 0f) continue;
                 Vector2 closest = a + edge * Mathf.Clamp01(Vector2.Dot(point - a, edge) / edge.sqrMagnitude);
@@ -188,6 +209,48 @@ internal sealed class FuchuTerritoryShape
         return contacts;
     }
 
+    internal void TrackAfterClaim(List<Vector2> trail, Vector2 end, float closeDistance)
+    {
+        // Seed boundary tracking at the start of the retained movement segment.
+        TryClaimAgainstBoundary(trail, trail[0], closeDistance, out _, out _);
+        TryClaimAgainstBoundary(trail, end, closeDistance, out _, out _);
+    }
+
+    internal static bool TryStepContact(Vector2 start, Vector2 step, Vector2 a, Vector2 edge, float tolerance,
+        out float along, out Vector2 contact)
+    {
+        if (TryIntersect(start, step, a, edge, out along))
+        {
+            contact = start + step * along;
+            return true;
+        }
+        contact = default;
+        if (step.sqrMagnitude < 0.000001f || edge.sqrMagnitude < 0.000001f) return false;
+        Vector2 startOnEdge = a + edge * Mathf.Clamp01(Vector2.Dot(start - a, edge) / edge.sqrMagnitude);
+        float startDistance = (startOnEdge - start).sqrMagnitude;
+        float bestDistance = tolerance * tolerance;
+        float bestAlong = 0f;
+        Vector2 bestContact = default;
+        Vector2 end = start + step;
+        Consider(1f, a + edge * Mathf.Clamp01(Vector2.Dot(end - a, edge) / edge.sqrMagnitude));
+        Consider(Mathf.Clamp01(Vector2.Dot(a - start, step) / step.sqrMagnitude), a);
+        Vector2 b = a + edge;
+        Consider(Mathf.Clamp01(Vector2.Dot(b - start, step) / step.sqrMagnitude), b);
+        along = bestAlong;
+        contact = bestContact;
+        return along > 0f;
+
+        void Consider(float t, Vector2 candidate)
+        {
+            float distance = (start + step * t - candidate).sqrMagnitude;
+            if (t <= 0.0001f || distance >= startDistance || distance > bestDistance ||
+                (distance == bestDistance && bestAlong > 0f && t >= bestAlong)) return;
+            bestDistance = distance;
+            bestAlong = t;
+            bestContact = candidate;
+        }
+    }
+
     internal static bool TryIntersect(Vector2 last, Vector2 step, Vector2 a, Vector2 edge, out float along)
     {
         float determinant = Cross(step, edge);
@@ -196,7 +259,14 @@ internal sealed class FuchuTerritoryShape
         Vector2 separation = a - last;
         along = Cross(separation, edge) / determinant;
         float alongEdge = Cross(separation, step) / determinant;
-        return along > 0.0001f && along <= 1f && alongEdge >= 0f && alongEdge <= 1f;
+        // Float positions (especially away from the origin) can put an endpoint a fraction
+        // of a millimeter beyond 1. Keep that within the same precision as the stored paths.
+        float stepTolerance = 0.001f / Mathf.Max(Mathf.Abs(step.x), Mathf.Abs(step.y));
+        float edgeTolerance = 0.001f / Mathf.Max(Mathf.Abs(edge.x), Mathf.Abs(edge.y));
+        bool intersects = along > 0.0001f && along <= 1f + stepTolerance &&
+            alongEdge >= -edgeTolerance && alongEdge <= 1f + edgeTolerance;
+        if (intersects) along = Mathf.Min(along, 1f);
+        return intersects;
     }
 
     private bool TryClaimFromBoundaryLink(List<Vector2> trail, Contact start, Contact end, out Paths64 triangles)
@@ -246,7 +316,7 @@ internal sealed class FuchuTerritoryShape
         {
             Paths64 candidate = Normalize(polygon);
             double area = Clipper.Area(Clipper.Difference(candidate, paths, FillRule.NonZero));
-            if (area < MinimumArea || area >= bestArea) return;
+            if (area <= 0 || area >= bestArea) return;
             bestArea = area;
             best = candidate;
         }
@@ -293,10 +363,9 @@ internal sealed class FuchuTerritoryShape
         triangles = null;
         if (candidate.Count == 0) return false;
         Paths64 union = Clipper.Union(paths, candidate, FillRule.NonZero);
-        double area = Clipper.Area(union);
-        if (area - ClaimedSquareMeters * UnitsPerSquareMeter < MinimumArea) return false;
         // Keep the union for gameplay, but build geometry only for the newly claimed ground.
         Paths64 added = paths.Count == 0 ? union : Clipper.Difference(union, paths, FillRule.NonZero);
+        if (Clipper.Area(added) <= 0) return false;
         if (Clipper.Triangulate(added, out triangles, false) != TriangulateResult.success)
             return false;
         LastClaim = candidate;

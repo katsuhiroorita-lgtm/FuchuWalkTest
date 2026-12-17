@@ -5,14 +5,23 @@ using UnityEngine;
 internal sealed class FuchuOnlineAvatar : IDisposable
 {
     private readonly GameObject root;
+    private readonly FuchuRecorderVisual recorderVisual;
     private readonly Mesh mesh;
     private readonly Material[] materials;
     private Vector3 destination;
     private Quaternion rotation;
     private float phase;
+    private bool grounded = true, sprinting, hasMotion, pendingJump;
+    private uint jumpSequence;
+    internal void SetMotion(byte flags, uint sequence)
+    {
+        pendingJump |= hasMotion && sequence != jumpSequence;
+        hasMotion = true; jumpSequence = sequence;
+        grounded = (flags & 1) != 0; sprinting = (flags & 2) != 0;
+    }
     internal int SeenInSnapshot;
 
-    internal FuchuOnlineAvatar(Transform worldRoot, ulong id, Color color, Vector3 position, float yaw)
+    internal FuchuOnlineAvatar(Transform worldRoot, ulong id, Color color, string colorName, Vector3 position, float yaw)
     {
         root = new GameObject("Online Player " + id);
         root.transform.SetParent(worldRoot, false);
@@ -22,6 +31,7 @@ internal sealed class FuchuOnlineAvatar : IDisposable
         var renderer = visual.GetComponent<MeshRenderer>();
         FuchuResidentSpawner.BuildPlayerVisual(filter, renderer);
         FuchuBattleMatch.Tint(renderer, color);
+        recorderVisual = FuchuRecorderVisual.Attach(root.transform, renderer, colorName);
         mesh = filter.sharedMesh;
         materials = renderer.sharedMaterials;
         SetTarget(position, yaw, true);
@@ -42,7 +52,13 @@ internal sealed class FuchuOnlineAvatar : IDisposable
         root.transform.localPosition = Vector3.Lerp(previous, destination, blend);
         root.transform.localRotation = Quaternion.Slerp(root.transform.localRotation, rotation, blend);
         phase += Vector3.Distance(previous, root.transform.localPosition) * 3f;
-        root.transform.GetChild(0).localPosition = Vector3.up * Mathf.Abs(Mathf.Sin(phase)) * 0.025f;
+        if (recorderVisual != null)
+        {
+            float speed = Vector3.ProjectOnPlane(root.transform.localPosition - previous, Vector3.up).magnitude / Mathf.Max(deltaTime, 0.0001f);
+            recorderVisual.Animate(speed, hasMotion ? sprinting : speed > 6.75f, pendingJump, grounded);
+            pendingJump = false;
+        }
+        else root.transform.GetChild(0).localPosition = Vector3.up * Mathf.Abs(Mathf.Sin(phase)) * 0.025f;
     }
 
     public void Dispose()

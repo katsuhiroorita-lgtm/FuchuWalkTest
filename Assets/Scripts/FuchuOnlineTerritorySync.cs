@@ -115,7 +115,8 @@ internal sealed class FuchuOnlineTerritorySync : IDisposable
         if (!network.IsServer) return;
         State.TickMatch(network.ServerTime.Time);
         State.Record(slot, new Vector2(position.x, position.z), reset);
-        State.ProcessMovement(slot, position, sprint, elapsed, reset, acknowledgedPose, simulation.SprintSpeed, network.ServerTime.Time < State.Players[slot].SlowUntil ? 0.5f : 1f);
+        State.ProcessMovement(slot, position, sprint, elapsed, reset, acknowledgedPose, simulation.SprintSpeed,
+            network.ServerTime.Time < State.Players[slot].SlowUntil ? 0.5f : 1f);
     }
     internal void Tick()
     {
