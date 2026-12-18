@@ -1,0 +1,4 @@
+site=0, load=100.00%, detailed primitives=55, wait=15.0s
+site=1, load=100.00%, detailed primitives=55, wait=15.0s
+site=2, load=100.00%, detailed primitives=55, wait=15.0s
+site=3, load=100.00%, detailed primitives=55, wait=15.0s

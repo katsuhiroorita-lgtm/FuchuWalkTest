@@ -1,0 +1,7 @@
+Editor Play Mode / Screen=640x480, vSync=0, targetFPS=-1, GPU=NVIDIA GeForce RTX 4060 Laptop GPU; 60 warmup + 240 distinct game frames per trial; NPC simulation continues.
+trial=0, enabled=False, frames=240, mean=7.363ms, median=6.802ms, p95=8.743ms, allocated=666247005
+trial=1, enabled=True, frames=240, mean=6.428ms, median=6.262ms, p95=7.333ms, allocated=666249800
+trial=2, enabled=False, frames=240, mean=6.719ms, median=6.514ms, p95=7.423ms, allocated=666252830
+trial=3, enabled=True, frames=240, mean=8.105ms, median=7.926ms, p95=9.780ms, allocated=666256182
+trial=4, enabled=False, frames=240, mean=7.316ms, median=7.166ms, p95=8.408ms, allocated=666259392
+trial=5, enabled=True, frames=240, mean=8.375ms, median=7.979ms, p95=10.195ms, allocated=667574838

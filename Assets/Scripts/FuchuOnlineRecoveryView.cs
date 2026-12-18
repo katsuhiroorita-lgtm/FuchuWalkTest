@@ -7,7 +7,12 @@ public sealed class FuchuOnlineRecoveryView : MonoBehaviour
     private readonly Transform[] cubes = new Transform[300];
     private readonly uint[] versions = new uint[300];
     private Material material;
-    internal void Bind(FuchuOnlineTerritoryState current) => state = current;
+    private FuchuWalkController player;
+    internal void Bind(FuchuOnlineTerritoryState current, FuchuWalkController localPlayer = null)
+    {
+        state = current;
+        if (localPlayer != null) player = localPlayer;
+    }
     private void Update()
     {
         if (state == null || state.Items.Count != 300) return;
@@ -35,6 +40,9 @@ public sealed class FuchuOnlineRecoveryView : MonoBehaviour
                 versions[i] = uint.MaxValue;
             }
             if (versions[i] == item.Version) continue;
+            if (versions[i] != uint.MaxValue && cubes[i].gameObject.activeSelf && !item.Active && player != null &&
+                player.IsPlaying && (cubes[i].position-player.transform.position).sqrMagnitude <= 16f)
+                player.GetComponent<FuchuGameFeedback>()?.Play(FuchuGameFeedback.Cue.Pickup);
             cubes[i].localPosition = item.Position + Vector3.up * (item.Size * 0.5f + 0.15f);
             cubes[i].gameObject.SetActive(item.Active);
             versions[i] = item.Version;

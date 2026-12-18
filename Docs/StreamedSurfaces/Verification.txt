@@ -1,0 +1,23 @@
+=== streamed-final.log ===
+site=0, load=100.00%, detailed primitives=55, wait=15.0s
+site=1, load=100.00%, detailed primitives=55, wait=15.0s
+site=2, load=100.00%, detailed primitives=55, wait=15.0s
+site=3, load=100.00%, detailed primitives=55, wait=15.0s
+trial=0, enabled=False, frames=240, mean=12.120ms, median=11.458ms, p95=16.624ms, allocated=714520558
+trial=1, enabled=True, frames=240, mean=10.238ms, median=10.135ms, p95=14.416ms, allocated=714524220
+trial=2, enabled=False, frames=240, mean=6.360ms, median=6.166ms, p95=7.050ms, allocated=714526801
+trial=3, enabled=True, frames=240, mean=8.791ms, median=8.482ms, p95=10.459ms, allocated=714529916
+trial=4, enabled=False, frames=240, mean=7.511ms, median=7.298ms, p95=8.510ms, allocated=714532863
+trial=5, enabled=True, frames=240, mean=8.081ms, median=7.676ms, p95=9.470ms, allocated=714756874
+STREAMED QA COMPLETE
+=== streamed-frames.log ===
+trial=0, enabled=False, frames=240, mean=7.363ms, median=6.802ms, p95=8.743ms, allocated=666247005
+trial=1, enabled=True, frames=240, mean=6.428ms, median=6.262ms, p95=7.333ms, allocated=666249800
+trial=2, enabled=False, frames=240, mean=6.719ms, median=6.514ms, p95=7.423ms, allocated=666252830
+trial=3, enabled=True, frames=240, mean=8.105ms, median=7.926ms, p95=9.780ms, allocated=666256182
+trial=4, enabled=False, frames=240, mean=7.316ms, median=7.166ms, p95=8.408ms, allocated=666259392
+trial=5, enabled=True, frames=240, mean=8.375ms, median=7.979ms, p95=10.195ms, allocated=667574838
+STREAMED QA COMPLETE
+=== streamed-ownership.log ===
+STATION QA owned facade walls: 10
+STATION QA PASS: 760 facade walls; real SampleScene play mode, day/night and five territory colors. Images: C:\Users\katsu\OneDrive\文档\f.e.e.l\.diagnostics\environment-20261218\StationSurfaceQA

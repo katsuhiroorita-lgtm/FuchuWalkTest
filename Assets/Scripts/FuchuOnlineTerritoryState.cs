@@ -10,8 +10,8 @@ internal sealed class FuchuOnlineTerritoryState
     internal const int PlayerCount = 5;
     internal const double CountdownSeconds = 3;
     internal const double MatchSeconds = 300;
-    internal const int MaxTrailPoints = 2048;
-    internal const int MaxSnapshotBytes = 4 * 1024 * 1024;
+    internal const int MaxTrailPoints = 65536;
+    internal const int MaxSnapshotBytes = 8 * 1024 * 1024;
     internal sealed class Participant
     {
         internal bool Active;
@@ -29,6 +29,7 @@ internal sealed class FuchuOnlineTerritoryState
         internal bool HasPosition;
         internal Vector3 SpawnPosition, CorrectionPosition;
         internal uint CorrectionVersion;
+        internal bool CorrectionPreservesTrail;
         internal double SlowUntil;
         internal double MaxStamina => FuchuWalkController.BaseStamina + StaminaCapacityPoints;
         internal int SpeedLevel => 1 + (int)Math.Min(30.0, Math.Floor(MovementPoints / FuchuWalkController.PointsPerSprintBonus));
@@ -68,7 +69,7 @@ internal sealed class FuchuOnlineTerritoryState
         MatchStarted = true;
         if (serverTime < MatchDeadline) return;
         MatchFinished = true;
-        for (int i = 0; i < PlayerCount; i++) ClearTrail(i);
+        for (int i = 0; i < PlayerCount; i++) ClearTrail(i,"match-finished");
         Revision++;
     }
     internal void ClaimNpcLoop(int slot, List<Vector2> polygon)
@@ -76,7 +77,7 @@ internal sealed class FuchuOnlineTerritoryState
         if (!Playing || !Players[slot].IsNpc) return;
         if (Players[slot].Shape.TryClaimLoop(polygon, out _))
             ApplyClaim(slot);
-        ClearTrail(slot);
+        ClearTrail(slot,"npc-loop-complete");
     }
     private void ApplyClaim(int slot)
     {
@@ -111,10 +112,10 @@ internal sealed class FuchuOnlineTerritoryState
     {
         Participant p = Players[slot];
         p.Active = true; p.IsNpc = npc; p.Peer = peer; p.ClaimOrder = 0;
-        p.CorrectionVersion = 0; p.SlowUntil = 0;
+        p.CorrectionVersion = 0; p.CorrectionPreservesTrail = false; p.SlowUntil = 0;
         p.Stamina = FuchuWalkController.BaseStamina; p.SprintBonus = 0f; p.AcknowledgedPose = 0; p.HasPosition = false;
         p.Shape.ReplaceFromAuthority(new Paths64());
-        ClearTrail(slot);
+        ClearTrail(slot,"player-bind");
         Revision++;
         UpdateOwners();
     }
@@ -122,7 +123,7 @@ internal sealed class FuchuOnlineTerritoryState
     {
         Players[slot].Active = false;
         Players[slot].Shape.ReplaceFromAuthority(new Paths64());
-        ClearTrail(slot);
+        ClearTrail(slot,"player-release");
         Revision++;
         UpdateOwners();
     }
@@ -138,9 +139,10 @@ internal sealed class FuchuOnlineTerritoryState
         foreach (byte owner in Owners) if (owner == slot) count++;
         return count;
     }
-    internal void ClearTrail(int slot)
+    internal void ClearTrail(int slot, string reason = "lifecycle-or-correction")
     {
         Participant p = Players[slot];
+        FuchuDiagnostics.Record("authority-clear-trail", "slot="+slot+" reason="+reason+" count="+p.Trail.Count+" generation="+p.TrailGeneration+" rev="+Revision);
         p.Trail.Clear(); p.Shape.ClearOpenTrail(); p.TrailGeneration++;
         TrailEvents.Add(new TrailEvent { Slot = (byte)slot, Generation = p.TrailGeneration });
     }
@@ -148,15 +150,27 @@ internal sealed class FuchuOnlineTerritoryState
     {
         Participant p = Players[slot];
         if (!p.Active || !Playing) return;
-        if (reset || (point - Center).sqrMagnitude > 1000000f || p.Trail.Count >= MaxTrailPoints) ClearTrail(slot);
+        if (reset || (point - Center).sqrMagnitude > 1000000f)
+            ClearTrail(slot,reset?"pose-reset":"outside-playable-radius");
         if ((point - Center).sqrMagnitude > 1000000f) return;
         if (p.Trail.Count > 0 && (p.Trail[p.Trail.Count - 1] - point).sqrMagnitude < 0.09f) return;
+        if(p.Trail.Count >= MaxTrailPoints-2)
+        {
+            FuchuDiagnostics.Record("trail-cap-preserved","slot="+slot+" count="+p.Trail.Count);
+            return;
+        }
         const float closeDistance = 0.6f;
-        if (evaluateClaims && p.Shape.TryClaimWalkStep(p.Trail, point, closeDistance, out _, out Vector2 closure))
+        for (int claims = 0; evaluateClaims && claims < 16 &&
+            p.Shape.TryClaimWalkStep(p.Trail, point, closeDistance, out _, out Vector2 closure); claims++)
         {
             ApplyClaim(slot);
-            ClearTrail(slot);
-            AppendTrailPoint(slot, closure);
+            p.Shape.RetainTrailAfterClaim(p.Trail, closure);
+
+            FuchuDiagnostics.Record("authority-claim-trail", "slot="+slot+" retained="+p.Trail.Count+" generation="+p.TrailGeneration+" rev="+Revision);
+            p.TrailGeneration++;
+            TrailEvents.Add(new TrailEvent { Slot = (byte)slot, Generation = p.TrailGeneration });
+            foreach (Vector2 retained in p.Trail)
+                TrailEvents.Add(new TrailEvent { Slot = (byte)slot, Generation = p.TrailGeneration, Point = retained, HasPoint = true });
             p.Shape.TrackAfterClaim(p.Trail, point, closeDistance);
             if ((closure - point).sqrMagnitude < 0.000001f) return;
         }
@@ -166,6 +180,7 @@ internal sealed class FuchuOnlineTerritoryState
     private void AppendTrailPoint(int slot, Vector2 point)
     {
         Participant p = Players[slot];
+        if (p.Trail.Count >= MaxTrailPoints) return;
         p.Trail.Add(point);
         TrailEvents.Add(new TrailEvent { Slot = (byte)slot, Generation = p.TrailGeneration, Point = point, HasPoint = true });
     }
@@ -173,7 +188,11 @@ internal sealed class FuchuOnlineTerritoryState
     {
         Participant p = Players[step.Slot];
         if (step.Generation < p.TrailGeneration) return;
-        if (step.Generation != p.TrailGeneration || !step.HasPoint) p.Trail.Clear();
+        if (step.Generation != p.TrailGeneration || !step.HasPoint)
+        {
+            FuchuDiagnostics.Record("received-trail-reset", "slot="+step.Slot+" oldGeneration="+p.TrailGeneration+" newGeneration="+step.Generation+" count="+p.Trail.Count+" hasPoint="+step.HasPoint);
+            p.Trail.Clear();
+        }
         p.TrailGeneration = step.Generation;
         if (step.HasPoint && p.Trail.Count < MaxTrailPoints) p.Trail.Add(step.Point);
     }
@@ -293,6 +312,7 @@ internal sealed class FuchuOnlineTerritoryState
         writer.Write(p.Stamina); writer.Write(p.SprintBonus); writer.Write(p.AcknowledgedPose);
         writer.Write(p.SlowUntil); writer.Write(p.CorrectionVersion);
         writer.Write(p.CorrectionPosition.x); writer.Write(p.CorrectionPosition.y); writer.Write(p.CorrectionPosition.z);
+        writer.Write(p.CorrectionPreservesTrail);
     }
     internal static void ReadGrowth(BinaryReader reader, Participant p)
     {
@@ -301,6 +321,7 @@ internal sealed class FuchuOnlineTerritoryState
         p.Stamina = ReadPositive(reader); p.SprintBonus = reader.ReadSingle(); p.AcknowledgedPose = reader.ReadUInt32();
         p.SlowUntil = ReadPositive(reader); p.CorrectionVersion = reader.ReadUInt32();
         p.CorrectionPosition = ReadPosition(reader);
+        p.CorrectionPreservesTrail = reader.ReadBoolean();
         if (p.Stamina > p.MaxStamina || float.IsNaN(p.SprintBonus) || p.SprintBonus < 0 || p.SprintBonus > p.SpeedLevel - 1)
             throw new InvalidDataException("Invalid growth");
     }

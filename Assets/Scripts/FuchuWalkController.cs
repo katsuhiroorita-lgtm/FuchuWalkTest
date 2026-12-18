@@ -109,7 +109,7 @@ public sealed class FuchuWalkController : MonoBehaviour
             transform.localPosition = growth.CorrectionPosition;
             characterController.enabled = true;
             verticalSpeed = sprintBonus = 0;
-            Online.ResetWalkingTrail();
+            if (!growth.CorrectionPreservesTrail) Online.ResetWalkingTrail();
             UpdateCamera();
         }
         while (onlineStaminaCosts.Count > 0 && onlineStaminaCosts.Peek().Sequence <= growth.AcknowledgedPose)
@@ -153,6 +153,8 @@ public sealed class FuchuWalkController : MonoBehaviour
 
     private void Awake()
     {
+        FuchuStationSurfaces.Install(transform.parent);
+        gameObject.AddComponent<FuchuGameFeedback>();
         characterController = GetComponent<CharacterController>();
         BuildingEffects = gameObject.AddComponent<FuchuBuildingEffects>();
         walkHud = GetComponent<FuchuWalkHud>();
@@ -483,6 +485,7 @@ public sealed class FuchuWalkController : MonoBehaviour
     internal void RecoverStamina(double fraction)
     {
         if (!IsPlaying) return;
+        GetComponent<FuchuGameFeedback>()?.Play(FuchuGameFeedback.Cue.Pickup);
         SyncOwnedGrowth();
         Stamina = System.Math.Min(MaxStamina, Stamina + MaxStamina * fraction);
     }
@@ -495,6 +498,7 @@ public sealed class FuchuWalkController : MonoBehaviour
 
     internal void HitResident()
     {
+        GetComponent<FuchuGameFeedback>()?.Play(FuchuGameFeedback.Cue.Hit);
         LoseStamina(0.01);
         SlowTemporarily();
     }

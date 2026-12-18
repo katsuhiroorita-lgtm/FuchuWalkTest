@@ -1,0 +1,12 @@
+Unity 6000.3.27f2 / SampleScene / Play Mode
+Runtime and Editor C# compilation: PASS
+Shader compiler errors after rendering: none
+
+STATION SURFACES: road / sidewalk + 16 facade walls; local rect (x:100.00, y:-280.00, width:160.00, height:140.00)
+STATION QA color patch: (141.68, -196.53)
+STATION QA color patch: (155.57, -193.05)
+STATION QA color patch: (169.22, -187.70)
+STATION QA color patch: (191.37, -200.24)
+STATION QA color patch: (212.30, -192.06)
+STATION QA owned facade walls: 12
+STATION QA PASS: 16 facade walls; real SampleScene play mode, day/night and five territory colors. Images: C:\Users\katsu\OneDrive\文档\f.e.e.l\.diagnostics\environment-20261218\StationSurfaceQA

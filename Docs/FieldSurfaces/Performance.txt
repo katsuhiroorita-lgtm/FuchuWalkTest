@@ -1,0 +1,3 @@
+30 synchronous Camera.Render + 1px GPU readback samples, same camera/daytime; all assets resident in both states. Not interactive FPS.
+enabled=False: 17.442 ms/sample; managed/native allocated=626434303 bytes
+enabled=True: 18.660 ms/sample; managed/native allocated=627115439 bytes

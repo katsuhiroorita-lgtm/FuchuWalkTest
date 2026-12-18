@@ -1,0 +1,25 @@
+{"utc":"2026-12-18T13:18:42.6766034Z","kind":"session-start","detail":"Unity=6000.3.27f2 app=0.1.0 platform=WindowsEditor","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:42.8086653Z","kind":"authority-clear-trail","detail":"slot=0 reason=player-bind count=0 generation=0 rev=0","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:42.8198826Z","kind":"authority-clear-trail","detail":"slot=0 reason=player-bind count=0 generation=0 rev=0","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:42.8208999Z","kind":"received-trail-reset","detail":"slot=0 oldGeneration=1 newGeneration=1 count=0 hasPoint=False","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:42.8378709Z","kind":"authority-clear-trail","detail":"slot=0 reason=player-bind count=0 generation=0 rev=0","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:43.1242548Z","kind":"authority-claim-trail","detail":"slot=0 retained=2 generation=1 rev=3","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:43.1302936Z","kind":"authority-clear-trail","detail":"slot=0 reason=player-bind count=0 generation=0 rev=0","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:43.2570960Z","kind":"authority-clear-trail","detail":"slot=1 reason=player-bind count=0 generation=0 rev=2","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:43.3704110Z","kind":"authority-clear-trail","detail":"slot=2 reason=player-bind count=0 generation=0 rev=3","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:43.4816038Z","kind":"authority-clear-trail","detail":"slot=3 reason=player-bind count=0 generation=0 rev=4","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:43.5943509Z","kind":"authority-clear-trail","detail":"slot=4 reason=player-bind count=0 generation=0 rev=5","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:43.7073931Z","kind":"trail-cap-preserved","detail":"slot=0 count=65536","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:44.0651422Z","kind":"authority-clear-trail","detail":"slot=0 reason=player-bind count=0 generation=0 rev=0","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:44.0651422Z","kind":"authority-clear-trail","detail":"slot=0 reason=player-bind count=0 generation=0 rev=0","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:44.0701822Z","kind":"pose-rejected-preserved-trail","detail":"slot=0 distance=500 credit=10.1945113700487","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:44.0711913Z","kind":"pose-reset","detail":"slot=0 reason=initial-or-reset-epoch elapsed=0.0003 distance=99.00001 from=(54.873, 0.000, -518.543) to=(153.873, 0.000, -518.543)","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:44.0711913Z","kind":"authority-clear-trail","detail":"slot=0 reason=pose-reset count=4 generation=1 rev=2","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:44.0727051Z","kind":"incident","detail":"F8 / manual marker","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:44.0742100Z","kind":"heartbeat","detail":"role=server allocated=580697817 slot=0 playing=True position=(53.873, 0.000, -518.543) coverage=0","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:44.0742100Z","kind":"state","detail":"slot=0 active=True rev=2 generation=2 points=1 area=0 first=(153.873, -518.543) last=(153.873, -518.543)","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:44.0742100Z","kind":"state","detail":"slot=1 active=False rev=2 generation=0 points=0 area=0","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:44.0742100Z","kind":"state","detail":"slot=2 active=False rev=2 generation=0 points=0 area=0","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:44.0742100Z","kind":"state","detail":"slot=3 active=False rev=2 generation=0 points=0 area=0","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:44.0742100Z","kind":"state","detail":"slot=4 active=False rev=2 generation=0 points=0 area=0","frame":1587,"delta":0.0033029052428901197}
+{"utc":"2026-12-18T13:18:44.0742100Z","kind":"session-stop","detail":"","frame":1587,"delta":0.0033029052428901197}

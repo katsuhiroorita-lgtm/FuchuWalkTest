@@ -1,0 +1,4 @@
+ORB QA live particles=2591
+ORB QA near/captured and effect-density PASS; registered=2333, nearby=482
+ORB QA live particles=3232
+ORB QA movement/radius PASS

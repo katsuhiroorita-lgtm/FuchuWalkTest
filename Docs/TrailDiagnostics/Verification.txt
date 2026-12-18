@@ -1,0 +1,2 @@
+PASS: real host 2.5s gap, 2048-point cap, incident marker, warning capture, JSONL saved, 8MiB per-session cap, enable/disable.
+frame-spike captured=True

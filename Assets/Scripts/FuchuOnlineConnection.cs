@@ -13,7 +13,7 @@ using UnityEngine;
 /// <summary>Explicit opt-in Relay session and NGO pose synchronization. No cloud requests in Awake/Start.</summary>
 public sealed class FuchuOnlineConnection : MonoBehaviour
 {
-    public const int ProtocolVersion = 8;
+    public const int ProtocolVersion = 9;
     private const string KnockbackMessage = "Fuchu.Match.Knockback.v8";
     private const string AnimationMessage = "Fuchu.Visual.Animation.v1";
     private const string PoseMessage = "Fuchu.Preview.Pose.v6";
@@ -21,6 +21,8 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
     private const string SnapshotMessage = "Fuchu.Preview.Snapshot.v6";
     private const int MaxPlayers = 5;
     private const float SendInterval = 0.05f;
+    private const double PoseSpeedLimit = 45.0;
+    private const double PoseBurstAllowance = 12.0;
     private static readonly Color[] Colors = { new Color(0.08f, 0.42f, 1f), Color.red,
         Color.yellow, Color.green, new Color(0.65f, 0.18f, 0.95f) };
     private static readonly string[] ColorNames = { "青", "赤", "黄", "緑", "紫" };
@@ -136,6 +138,8 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
         internal double LastRecord;
         internal Vector3 LastPosition;
         internal bool HasRecord;
+        internal double MovementCredit = PoseBurstAllowance;
+        internal double CreditUpdatedAt;
         internal double KnockbackRequestUntil;
     }
 
@@ -498,7 +502,11 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
         return true;
     }
 
-    internal void ResetWalkingTrail() => localResetEpoch++;
+    internal void ResetWalkingTrail()
+    {
+        FuchuDiagnostics.Record("local-reset-request", "epoch="+localResetEpoch+" position="+(player!=null?player.transform.localPosition.ToString("F3"):"server"));
+        localResetEpoch++;
+    }
 
     internal void RequestKnockback()
     {
@@ -665,14 +673,32 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
             && Mathf.Abs(position.x - center.x) < 1300f && Mathf.Abs(position.z - center.z) < 1300f && Mathf.Abs(position.y) < 1000f;
     }
 
-    private void RecordHostPosition(PeerPose pose, Vector3 position, bool sprint)
+    private bool RecordHostPosition(PeerPose pose, Vector3 position, bool sprint)
     {
         double now = Time.realtimeSinceStartupAsDouble;
         double elapsed = now - pose.LastRecord;
         Vector3 delta = position - pose.LastPosition;
         delta.y = 0f;
-        // Teleports (including F5) and long packet gaps can never create a connecting claim.
-        bool reset = !pose.HasRecord || elapsed > 2.0 || delta.magnitude > 45f * elapsed + 0.75f;
+        // A bounded distance budget absorbs arrival jitter without granting unlimited warp distance.
+        // A rejected sample never consumes or clears the existing open trail.
+        double creditElapsed = pose.CreditUpdatedAt > 0 ? Math.Max(0,now-pose.CreditUpdatedAt) : 0;
+        pose.MovementCredit = Math.Min(PoseBurstAllowance,pose.MovementCredit+PoseSpeedLimit*creditElapsed);
+        pose.CreditUpdatedAt = now;
+        bool reset = !pose.HasRecord;
+        if(pose.HasRecord && delta.magnitude > pose.MovementCredit + 0.0001)
+        {
+            FuchuDiagnostics.Record("pose-rejected-preserved-trail","slot="+pose.Slot+" distance="+delta.magnitude+" credit="+pose.MovementCredit);
+            var authoritative=territorySync.State.Players[pose.Slot];
+            authoritative.CorrectionPosition=authoritative.Position=pose.LastPosition;
+            authoritative.CorrectionPreservesTrail=true;
+            authoritative.CorrectionVersion++;
+            authoritative.AcknowledgedPose=pose.Sequence;
+            return false;
+        }
+        if(!reset)pose.MovementCredit=Math.Max(0,pose.MovementCredit-delta.magnitude);
+        else pose.MovementCredit=PoseBurstAllowance;
+        if(reset)FuchuDiagnostics.Record("pose-reset", "slot="+pose.Slot+" reason="+"initial-or-reset-epoch"+
+            " elapsed="+elapsed.ToString("F4",System.Globalization.CultureInfo.InvariantCulture)+" distance="+delta.magnitude+" from="+pose.LastPosition.ToString("F3")+" to="+position.ToString("F3"));
         territorySync.Record(pose.Slot, position, reset, sprint, elapsed, pose.Sequence);
         if (pose.KnockbackRequestUntil > 0)
         {
@@ -686,6 +712,7 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
         pose.HasRecord = true;
         pose.LastRecord = now;
         pose.LastPosition = position;
+        return true;
     }
 
     private void ReceivePose(ulong sender, FastBufferReader reader)
@@ -701,7 +728,7 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
         if (!ValidPose(position, yaw) || sequence <= pose.Sequence || Time.realtimeSinceStartupAsDouble - pose.LastPacket < 0.02) return;
         if (resetEpoch != pose.ResetEpoch) { pose.HasRecord = false; pose.ResetEpoch = resetEpoch; }
         pose.Sequence = sequence;
-        RecordHostPosition(pose, position, sprint != 0);
+        if(!RecordHostPosition(pose, position, sprint != 0)) { pose.LastPacket=Time.realtimeSinceStartupAsDouble; return; }
         pose.Position = position;
         pose.Yaw = yaw;
         pose.LastPacket = Time.realtimeSinceStartupAsDouble;

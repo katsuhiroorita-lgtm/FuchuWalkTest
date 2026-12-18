@@ -24,6 +24,7 @@ public sealed class FuchuWalkingTerritory : MonoBehaviour
     private readonly List<Mesh> fillMeshes = new List<Mesh>();
     private Transform worldRoot;
     private LineRenderer openLine;
+    private float nextTrailDiagnostic;
     private Material lineMaterial;
     private Material fillMaterial;
     private FuchuTerritoryBuildings buildings;
@@ -106,15 +107,22 @@ public sealed class FuchuWalkingTerritory : MonoBehaviour
         if (!TryGroundPoint(point, TrailHeight, out Vector3 groundPoint))
             return;
 
-        if (evaluateClaims && shape.TryClaimWalkStep(trail, point, CloseDistance, out Paths64 triangles, out Vector2 closure))
+        // A step can close a small branch and then the outer loop. Dispatch both in order.
+        for (int claims = 0; evaluateClaims && claims < 16 &&
+            shape.TryClaimWalkStep(trail, point, CloseDistance, out Paths64 triangles, out Vector2 closure); claims++)
         {
             match.Claim(this, shape.LastClaim);
             DrawClaimedGround(triangles, groundPoint.y);
             buildings?.RefreshLoadedBuildings();
-            ClearOpenTrail();
-            Vector3 closureGround = new Vector3(closure.x, groundPoint.y, closure.y);
-            if (TryGroundPoint(closure, TrailHeight, out Vector3 projectedClosure)) closureGround = projectedClosure;
-            AppendGroundStep(closure, closureGround);
+            int kept = shape.RetainTrailAfterClaim(trail, closure);
+            openLine.positionCount = trail.Count;
+            Quaternion inverse = Quaternion.Inverse(TrailRotation);
+            for (int i = kept; i < trail.Count; i++)
+            {
+                if (!TryGroundPoint(trail[i], TrailHeight, out Vector3 retainedGround))
+                    retainedGround = new Vector3(trail[i].x, groundPoint.y, trail[i].y);
+                openLine.SetPosition(i, inverse * retainedGround);
+            }
             shape.TrackAfterClaim(trail, point, CloseDistance);
             if ((closure - point).sqrMagnitude < 0.000001f) return;
         }
@@ -165,11 +173,12 @@ public sealed class FuchuWalkingTerritory : MonoBehaviour
         if (openLine == null) return;
         if (generation != replicatedGeneration || points.Count < replicatedCount)
         {
+            FuchuDiagnostics.Record("render-trail-reset","object="+name+" oldGeneration="+replicatedGeneration+" newGeneration="+generation+" oldCount="+replicatedCount+" newCount="+points.Count);
             openLine.positionCount = 0;
             replicatedCount = 0;
             replicatedGeneration = generation;
         }
-        if (points.Count == replicatedCount) return;
+        if (points.Count == replicatedCount) { LogTrailRenderer(points.Count); return; }
         openLine.positionCount = points.Count;
         Quaternion inverse = Quaternion.Inverse(TrailRotation);
         for (int i = replicatedCount; i < points.Count; i++)
@@ -180,6 +189,15 @@ public sealed class FuchuWalkingTerritory : MonoBehaviour
             openLine.SetPosition(i, inverse * point);
         }
         replicatedCount = points.Count;
+        LogTrailRenderer(points.Count);
+    }
+
+    private void LogTrailRenderer(int expected)
+    {
+        if(!FuchuDiagnostics.IsRecording || Time.unscaledTime<nextTrailDiagnostic)return;
+        nextTrailDiagnostic=Time.unscaledTime+1;
+        FuchuDiagnostics.Record("trail-render-state","object="+name+" expected="+expected+" rendered="+openLine.positionCount+
+            " enabled="+openLine.enabled+" active="+openLine.gameObject.activeInHierarchy+" bounds="+openLine.bounds.ToString());
     }
 
     private void RebuildOwnedGround()
@@ -254,6 +272,7 @@ public sealed class FuchuWalkingTerritory : MonoBehaviour
 
     public void ClearOpenTrail()
     {
+        FuchuDiagnostics.Record("local-clear-trail","object="+name+" count="+trail.Count+" finished="+runFinished);
         trail.Clear();
         shape.ClearOpenTrail();
         if (openLine != null) openLine.positionCount = 0;

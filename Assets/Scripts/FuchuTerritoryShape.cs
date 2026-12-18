@@ -11,9 +11,14 @@ internal sealed class FuchuTerritoryShape
     private Paths64 paths = new Paths64();
     private readonly List<List<Vector2>> contours = new List<List<Vector2>>();
     private readonly List<Rect> bounds = new List<Rect>();
+    private List<List<Vector2>> boundaryContours;
+    private List<Rect> boundaryBounds;
     private readonly List<(Contact Start, Contact End)> boundaryLinks = new List<(Contact, Contact)>();
     private Contact? departure;
     private bool walkedOutside;
+    private int retainedPrefixCount;
+    private bool retainJoin;
+    private Vector2 retainedJoin;
 
     internal bool PathsMatch(Paths64 other)
     {
@@ -33,6 +38,8 @@ internal sealed class FuchuTerritoryShape
     internal bool TryClaimWalkStep(List<Vector2> trail, Vector2 point, float closeDistance,
         out Paths64 triangles, out Vector2 closure)
     {
+        retainedPrefixCount = 0;
+        retainJoin = false;
         if (TryClaimAgainstBoundary(trail, point, closeDistance, out triangles, out closure)) return true;
         if (trail.Count < 3) return false;
         Vector2 last = trail[trail.Count - 1];
@@ -58,6 +65,9 @@ internal sealed class FuchuTerritoryShape
             Vector2 stepContact = last + step * hit.Along;
             if ((stepContact - hit.Contact).sqrMagnitude > 0.000001f) polygon.Add(stepContact);
             if (!TryClaimLoop(polygon, out triangles)) continue;
+            retainedPrefixCount = hit.Segment + 1;
+            retainedJoin = hit.Contact;
+            retainJoin = true;
             closure = stepContact;
             return true;
         }
@@ -132,7 +142,8 @@ internal sealed class FuchuTerritoryShape
     {
         triangles = null;
         closure = point;
-        if (contours.Count == 0) return false;
+        EnsureBoundaryContours();
+        if (boundaryContours.Count == 0) return false;
         Vector2 last = trail.Count > 0 ? trail[trail.Count - 1] : point;
         List<Contact> contacts = FindContacts(last, point, trail.Count, snapDistance);
         float previous = 0f;
@@ -146,6 +157,11 @@ internal sealed class FuchuTerritoryShape
             {
                 if (TryClaimFromBoundaryLink(trail, start, contact, out triangles))
                 {
+                    // Keep the actually walked connection when an older, still-unclaimed
+                    // prefix exists. Do not invent a straight shortcut across the boundary.
+                    for (int i = 0; i < Mathf.Min(start.TrailIndex, trail.Count); i++)
+                        if (!Contains(trail[i]) || i > 0 && !Contains((trail[i-1] + trail[i]) * 0.5f))
+                        { retainedPrefixCount = trail.Count; break; }
                     closure = Vector2.Lerp(last, point, contact.AlongStep);
                     return true;
                 }
@@ -175,10 +191,10 @@ internal sealed class FuchuTerritoryShape
         Vector2 min = Vector2.Min(last, point) - margin;
         Vector2 max = Vector2.Max(last, point) + margin;
         Rect search = Rect.MinMaxRect(min.x, min.y, max.x, max.y);
-        for (int i = 0; i < contours.Count; i++)
+        for (int i = 0; i < boundaryContours.Count; i++)
         {
-            if (!bounds[i].Overlaps(search)) continue;
-            List<Vector2> contour = contours[i];
+            if (!boundaryBounds[i].Overlaps(search)) continue;
+            List<Vector2> contour = boundaryContours[i];
             for (int edgeIndex = 0; edgeIndex < contour.Count; edgeIndex++)
             {
                 Vector2 a = contour[edgeIndex];
@@ -211,9 +227,26 @@ internal sealed class FuchuTerritoryShape
 
     internal void TrackAfterClaim(List<Vector2> trail, Vector2 end, float closeDistance)
     {
-        // Seed boundary tracking at the start of the retained movement segment.
-        TryClaimAgainstBoundary(trail, trail[0], closeDistance, out _, out _);
-        TryClaimAgainstBoundary(trail, end, closeDistance, out _, out _);
+        // Only seed tracking at the new endpoint. The caller must process the remaining
+        // movement and dispatch every claim; claiming here would silently lose its effects.
+        if (trail.Count > 0)
+            TryClaimAgainstBoundary(trail, trail[trail.Count - 1], closeDistance, out _, out _);
+    }
+
+    internal int RetainTrailAfterClaim(List<Vector2> trail, Vector2 closure)
+    {
+        int keep = Math.Min(retainedPrefixCount, trail.Count);
+        if (keep < trail.Count) trail.RemoveRange(keep, trail.Count - keep);
+        if (retainJoin && keep > 0) Append(retainedJoin);
+        Append(closure);
+        ClearOpenTrail();
+        return keep;
+
+        void Append(Vector2 point)
+        {
+            if (trail.Count == 0 || (trail[trail.Count - 1] - point).sqrMagnitude > 0.000001f)
+                trail.Add(point);
+        }
     }
 
     internal static bool TryStepContact(Vector2 start, Vector2 step, Vector2 a, Vector2 edge, float tolerance,
@@ -326,18 +359,18 @@ internal sealed class FuchuTerritoryShape
     {
         Contact first = reverse ? end : start;
         Contact last = reverse ? start : end;
-        polygon.Add(ToPoint(InsideEdge(contours[first.Contour], first)));
+        polygon.Add(ToPoint(InsideEdge(boundaryContours[first.Contour], first)));
         for (int i = start.TrailIndex; i < end.TrailIndex; i++)
         {
             int index = reverse ? end.TrailIndex - 1 - (i - start.TrailIndex) : i;
             polygon.Add(ToPoint(trail[index]));
         }
-        polygon.Add(ToPoint(InsideEdge(contours[last.Contour], last)));
+        polygon.Add(ToPoint(InsideEdge(boundaryContours[last.Contour], last)));
     }
 
     private void AppendBoundary(Path64 polygon, Contact from, Contact to, int direction)
     {
-        List<Vector2> contour = contours[from.Contour];
+        List<Vector2> contour = boundaryContours[from.Contour];
         int edge = from.Edge;
         Vector2 edgeDirection = contour[(edge + 1) % contour.Count] - contour[edge];
         if (edge == to.Edge && direction * Vector2.Dot(to.Point - from.Point, edgeDirection) >= 0f)
@@ -375,6 +408,8 @@ internal sealed class FuchuTerritoryShape
 
     private void SetPaths(Paths64 updated)
     {
+        boundaryContours = null;
+        boundaryBounds = null;
         paths = updated;
         ClaimedSquareMeters = Clipper.Area(paths) / UnitsPerSquareMeter;
         contours.Clear();
@@ -395,6 +430,117 @@ internal sealed class FuchuTerritoryShape
         }
         Version++;
         ClearOpenTrail();
+    }
+
+    /// <summary>
+    /// Clipper separates polygons which meet only at a point. Join their boundary walks at
+    /// that exact point, without inflating ownership or connecting across an unowned gap.
+    /// Rebuilt lazily only when the authoritative shape changes.
+    /// </summary>
+    private void EnsureBoundaryContours()
+    {
+        if (boundaryContours != null) return;
+        if (paths.Count < 2) { boundaryContours = contours; boundaryBounds = bounds; return; }
+
+        var cuts = new Dictionary<(int Path, int Edge), List<Point64>>();
+        var sorted = new List<int>(paths.Count);
+        for (int i = 0; i < paths.Count; i++) sorted.Add(i);
+        sorted.Sort((a,b) => bounds[a].xMin.CompareTo(bounds[b].xMin));
+        // A sweep of contour bounds avoids testing every pair of distant islands.
+        for (int a = 0; a < sorted.Count; a++)
+        {
+            int left = sorted[a]; Rect box = bounds[left];
+            for (int b = a + 1; b < sorted.Count; b++)
+            {
+                int right = sorted[b]; Rect other = bounds[right];
+                if (other.xMin > box.xMax) break;
+                if (other.yMin > box.yMax || other.yMax < box.yMin) continue;
+                AddEdgeContacts(left, right);
+                AddEdgeContacts(right, left);
+            }
+        }
+
+        var nodes = new List<BoundaryNode>();
+        var starts = new int[paths.Count];
+        var parents = new int[paths.Count];
+        for (int path = 0; path < paths.Count; path++)
+        {
+            parents[path] = path; starts[path] = nodes.Count;
+            for (int edge = 0; edge < paths[path].Count; edge++)
+            {
+                Point64 origin = paths[path][edge];
+                nodes.Add(new BoundaryNode(origin, nodes.Count + 1, path));
+                if (!cuts.TryGetValue((path,edge), out var insertions)) continue;
+                Point64 end = paths[path][(edge + 1) % paths[path].Count];
+                long dx = end.X-origin.X, dy = end.Y-origin.Y;
+                insertions.Sort((p,q) => ((p.X-origin.X)*dx+(p.Y-origin.Y)*dy)
+                    .CompareTo((q.X-origin.X)*dx+(q.Y-origin.Y)*dy));
+                foreach (Point64 point in insertions) nodes.Add(new BoundaryNode(point, nodes.Count + 1, path));
+            }
+            var last = nodes[nodes.Count - 1]; last.Next = starts[path]; nodes[nodes.Count - 1] = last;
+        }
+
+        bool joined = false;
+        var junctions = new Dictionary<Point64,int>();
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            BoundaryNode node = nodes[i];
+            if (!junctions.TryGetValue(node.Point, out int other)) { junctions.Add(node.Point,i); continue; }
+            BoundaryNode previous = nodes[other];
+            int firstRoot = Root(node.Path), secondRoot = Root(previous.Path);
+            if (firstRoot == secondRoot) continue;
+            // Splice complete oriented cycles. Their areas remain separate in 'paths'; only
+            // traversal gains the route through the shared vertex.
+            int next = node.Next; node.Next = previous.Next; previous.Next = next;
+            nodes[i] = node; nodes[other] = previous;
+            parents[firstRoot] = secondRoot; joined = true;
+        }
+        if (!joined) { boundaryContours = contours; boundaryBounds = bounds; return; }
+
+        boundaryContours = new List<List<Vector2>>(); boundaryBounds = new List<Rect>();
+        var visited = new bool[nodes.Count];
+        foreach (int start in starts)
+        {
+            if (visited[start]) continue;
+            var contour = new List<Vector2>();
+            Vector2 min = Vector2.positiveInfinity, max = Vector2.negativeInfinity;
+            int index = start;
+            do
+            {
+                visited[index] = true; Vector2 point = ToVector(nodes[index].Point);
+                contour.Add(point); min = Vector2.Min(min,point); max = Vector2.Max(max,point);
+                index = nodes[index].Next;
+            } while (index != start);
+            boundaryContours.Add(contour); boundaryBounds.Add(Rect.MinMaxRect(min.x,min.y,max.x,max.y));
+        }
+
+        int Root(int path)
+        {
+            while (parents[path] != path) { parents[path] = parents[parents[path]]; path = parents[path]; }
+            return path;
+        }
+
+        void AddEdgeContacts(int source, int target)
+        {
+            foreach (Point64 point in paths[source])
+                for (int edge = 0; edge < paths[target].Count; edge++)
+                {
+                    Point64 a = paths[target][edge], b = paths[target][(edge + 1) % paths[target].Count];
+                    if (point == a || point == b || point.X < Math.Min(a.X,b.X) || point.X > Math.Max(a.X,b.X) ||
+                        point.Y < Math.Min(a.Y,b.Y) || point.Y > Math.Max(a.Y,b.Y) ||
+                        (point.X-a.X)*(b.Y-a.Y) != (point.Y-a.Y)*(b.X-a.X)) continue;
+                    if (!cuts.TryGetValue((target,edge), out var list)) cuts[(target,edge)] = list = new List<Point64>();
+                    if (!list.Contains(point)) list.Add(point);
+                }
+        }
+    }
+
+    private struct BoundaryNode
+    {
+        internal readonly Point64 Point;
+        internal readonly int Path;
+        internal int Next;
+        internal BoundaryNode(Point64 point, int next, int path) { Point = point; Next = next; Path = path; }
     }
 
     private static Path64 ToPath(List<Vector2> points)

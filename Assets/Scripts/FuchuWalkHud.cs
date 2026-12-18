@@ -251,7 +251,7 @@ public sealed class FuchuWalkHud : MonoBehaviour
         bool onlineMenu = player.Online != null && player.Online.MenuVisible &&
             (!online || !player.Online.MatchStarted) && !optionsVisible;
         float width = onlineMenu ? 640f : 480f;
-        float height = onlineMenu ? 540f : finished ? (online ? 482f : 710f) : optionsVisible ? 380f : player.MenuOpen ? 590f : 330f;
+        float height = onlineMenu ? 540f : finished ? (online ? 482f : 710f) : optionsVisible ? 460f : player.MenuOpen ? 590f : 330f;
         float scale = Mathf.Min(1f, Mathf.Min((Screen.width - 20f) / width, (Screen.height - 20f) / height));
         if (scale <= 0f)
         {
@@ -341,7 +341,14 @@ public sealed class FuchuWalkHud : MonoBehaviour
             PlayerPrefs.SetInt("Fuchu.ShowBuildingIds", showIds ? 1 : 0);
             PlayerPrefs.Save();
         }
-        if (GUI.Button(new Rect(120, 312, 240, 40), "戻る")) optionsVisible = false;
+        bool debugLogs=GUI.Toggle(new Rect(100,292,350,28),FuchuDiagnostics.IsEnabled,"デバッグログを保存する（ビルドでも有効）");
+        if(debugLogs!=FuchuDiagnostics.IsEnabled)FuchuDiagnostics.SetEnabled(debugLogs);
+        GUI.Label(new Rect(100,322,400,24),"ログ："+FuchuDiagnostics.Status,textStyle);
+        bool previousEnabled=GUI.enabled;GUI.enabled=FuchuDiagnostics.IsRecording;
+        if(GUI.Button(new Rect(100,350,145,32),"不具合地点を記録（F8）"))FuchuDiagnostics.MarkIncident();
+        GUI.enabled=previousEnabled;
+        if(GUI.Button(new Rect(255,350,155,32),"ログ保存先をコピー"))GUIUtility.systemCopyBuffer=FuchuDiagnostics.LogDirectory;
+        if (GUI.Button(new Rect(120, 400, 240, 40), "戻る")) optionsVisible = false;
     }
 
     private void DrawResults()

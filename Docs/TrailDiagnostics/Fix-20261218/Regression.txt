@@ -1,0 +1,48 @@
+TERRITORY REGRESSION: pocket width=0.12, step=0.3, snap=0.35, offset=0, added=0.090000, pass=True
+TERRITORY REGRESSION: pocket width=0.3, step=0.3, snap=0.35, offset=0, added=0.225000, pass=True
+TERRITORY REGRESSION: pocket width=0.45, step=0.3, snap=0.35, offset=0, added=0.337500, pass=True
+TERRITORY REGRESSION: pocket width=0.8, step=0.3, snap=0.35, offset=0, added=0.600000, pass=True
+TERRITORY REGRESSION: pocket width=0.12, step=0.9, snap=0.35, offset=0, added=0.090000, pass=True
+TERRITORY REGRESSION: pocket width=0.3, step=0.9, snap=0.35, offset=0, added=0.225000, pass=True
+TERRITORY REGRESSION: pocket width=0.45, step=0.9, snap=0.35, offset=0, added=0.337500, pass=True
+TERRITORY REGRESSION: pocket width=0.8, step=0.9, snap=0.35, offset=0, added=0.600000, pass=True
+TERRITORY REGRESSION: pocket width=0.12, step=0.3, snap=0.6, offset=0, added=0.090000, pass=True
+TERRITORY REGRESSION: pocket width=0.3, step=0.3, snap=0.6, offset=0, added=0.225000, pass=True
+TERRITORY REGRESSION: pocket width=0.45, step=0.3, snap=0.6, offset=0, added=0.337500, pass=True
+TERRITORY REGRESSION: pocket width=0.8, step=0.3, snap=0.6, offset=0, added=0.600000, pass=True
+TERRITORY REGRESSION: pocket width=0.12, step=0.9, snap=0.6, offset=0, added=0.090000, pass=True
+TERRITORY REGRESSION: pocket width=0.3, step=0.9, snap=0.6, offset=0, added=0.225000, pass=True
+TERRITORY REGRESSION: pocket width=0.45, step=0.9, snap=0.6, offset=0, added=0.337500, pass=True
+TERRITORY REGRESSION: pocket width=0.8, step=0.9, snap=0.6, offset=0, added=0.600000, pass=True
+TERRITORY REGRESSION: pocket width=0.12, step=0.3, snap=0.35, offset=596, added=0.090000, pass=True
+TERRITORY REGRESSION: pocket width=0.3, step=0.3, snap=0.35, offset=596, added=0.225000, pass=True
+TERRITORY REGRESSION: pocket width=0.45, step=0.3, snap=0.35, offset=596, added=0.337500, pass=True
+TERRITORY REGRESSION: pocket width=0.8, step=0.3, snap=0.35, offset=596, added=0.600000, pass=True
+TERRITORY REGRESSION: pocket width=0.12, step=0.9, snap=0.35, offset=596, added=0.090000, pass=True
+TERRITORY REGRESSION: pocket width=0.3, step=0.9, snap=0.35, offset=596, added=0.225000, pass=True
+TERRITORY REGRESSION: pocket width=0.45, step=0.9, snap=0.35, offset=596, added=0.337500, pass=True
+TERRITORY REGRESSION: pocket width=0.8, step=0.9, snap=0.35, offset=596, added=0.600000, pass=True
+TERRITORY REGRESSION: pocket width=0.12, step=0.3, snap=0.6, offset=596, added=0.090000, pass=True
+TERRITORY REGRESSION: pocket width=0.3, step=0.3, snap=0.6, offset=596, added=0.225000, pass=True
+TERRITORY REGRESSION: pocket width=0.45, step=0.3, snap=0.6, offset=596, added=0.337500, pass=True
+TERRITORY REGRESSION: pocket width=0.8, step=0.3, snap=0.6, offset=596, added=0.600000, pass=True
+TERRITORY REGRESSION: pocket width=0.12, step=0.9, snap=0.6, offset=596, added=0.090000, pass=True
+TERRITORY REGRESSION: pocket width=0.3, step=0.9, snap=0.6, offset=596, added=0.225000, pass=True
+TERRITORY REGRESSION: pocket width=0.45, step=0.9, snap=0.6, offset=596, added=0.337500, pass=True
+TERRITORY REGRESSION: pocket width=0.8, step=0.9, snap=0.6, offset=596, added=0.600000, pass=True
+TERRITORY REGRESSION: owned ground unchanged, open line unclaimed, small self-loop claimed
+TERRITORY REGRESSION: small branch retained outer trail; outer area=250000.045m2; same-step area=249999.925m2; snap=0.35
+TERRITORY REGRESSION: small branch retained outer trail; outer area=250000.045m2; same-step area=249999.925m2; snap=0.6
+TERRITORY REGRESSION: boundary claim preserves earlier unclaimed route
+TERRITORY REGRESSION: 3 point-connected regions, snap=0.35, reverse=False, added=400.000m2
+TERRITORY REGRESSION: 3 point-connected regions, snap=0.35, reverse=True, added=400.000m2
+TERRITORY REGRESSION: 7 point-connected regions, snap=0.35, reverse=False, added=1200.000m2
+TERRITORY REGRESSION: 7 point-connected regions, snap=0.35, reverse=True, added=1200.000m2
+TERRITORY REGRESSION: 3 point-connected regions, snap=0.6, reverse=False, added=400.000m2
+TERRITORY REGRESSION: 3 point-connected regions, snap=0.6, reverse=True, added=400.000m2
+TERRITORY REGRESSION: 7 point-connected regions, snap=0.6, reverse=False, added=1200.000m2
+TERRITORY REGRESSION: 7 point-connected regions, snap=0.6, reverse=True, added=1200.000m2
+TERRITORY REGRESSION: vertex-edge junction connects; 2mm to 1m gaps remain disconnected
+TERRITORY REGRESSION: removing a junction invalidates cache; three-way junction closes correctly
+TERRITORY REGRESSION: online state, retained trail events and snapshot roundtrip passed
+TERRITORY REGRESSION: all checks passed

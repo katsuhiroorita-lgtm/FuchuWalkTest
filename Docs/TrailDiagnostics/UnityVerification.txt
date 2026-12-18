@@ -1,0 +1,3 @@
+DIAGNOSTICS QA REPRO: 2048-point limit erases open trail (2048 -> 1)
+DIAGNOSTICS QA REPRO: actual host RecordHostPosition, 2.5s gap erases open trail (2 -> 1)
+DIAGNOSTICS QA PASS: evidence file and bounded debug mode; frame-spike=True

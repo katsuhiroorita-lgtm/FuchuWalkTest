@@ -1,0 +1,29 @@
+{"utc":"2026-12-18T12:45:53.4378486Z","kind":"session-start","detail":"Unity=6000.3.27f2 app=0.1.0 platform=WindowsEditor","frame":1196,"delta":0.004894798621535301}
+{"utc":"2026-12-18T12:45:53.6167557Z","kind":"authority-clear-trail","detail":"slot=0 reason=player-bind count=0 generation=0 rev=0","frame":1196,"delta":0.004894798621535301}
+{"utc":"2026-12-18T12:45:53.6359296Z","kind":"authority-clear-trail","detail":"slot=0 reason=2048-point-limit count=2048 generation=1 rev=1","frame":1196,"delta":0.004894798621535301}
+{"utc":"2026-12-18T12:45:54.0669581Z","kind":"authority-clear-trail","detail":"slot=0 reason=player-bind count=0 generation=0 rev=0","frame":1196,"delta":0.004894798621535301}
+{"utc":"2026-12-18T12:45:54.0705047Z","kind":"pose-reset","detail":"slot=0 reason=gap-over-2s elapsed=2.5012 distance=0 from=(54.470, 0.000, -520.380) to=(54.470, 0.000, -520.380)","frame":1196,"delta":0.004894798621535301}
+{"utc":"2026-12-18T12:45:54.0705047Z","kind":"authority-clear-trail","detail":"slot=0 reason=pose-reset count=2 generation=2 rev=1","frame":1196,"delta":0.004894798621535301}
+{"utc":"2026-12-18T12:45:54.0788078Z","kind":"incident","detail":"F8 / manual marker","frame":1196,"delta":0.004894798621535301}
+{"utc":"2026-12-18T12:45:54.0803148Z","kind":"heartbeat","detail":"role=server allocated=666081567 slot=0 playing=True position=(-281.208, -13.712, -790.964) coverage=0","frame":1196,"delta":0.004894798621535301}
+{"utc":"2026-12-18T12:45:54.0803148Z","kind":"state","detail":"slot=0 active=True rev=1 generation=3 points=1 area=0 first=(54.470, -520.380) last=(54.470, -520.380)","frame":1196,"delta":0.004894798621535301}
+{"utc":"2026-12-18T12:45:54.0803148Z","kind":"state","detail":"slot=1 active=False rev=1 generation=0 points=0 area=0","frame":1196,"delta":0.004894798621535301}
+{"utc":"2026-12-18T12:45:54.0803148Z","kind":"state","detail":"slot=2 active=False rev=1 generation=0 points=0 area=0","frame":1196,"delta":0.004894798621535301}
+{"utc":"2026-12-18T12:45:54.0803148Z","kind":"state","detail":"slot=3 active=False rev=1 generation=0 points=0 area=0","frame":1196,"delta":0.004894798621535301}
+{"utc":"2026-12-18T12:45:54.0803148Z","kind":"state","detail":"slot=4 active=False rev=1 generation=0 points=0 area=0","frame":1196,"delta":0.004894798621535301}
+{"utc":"2026-12-18T12:45:54.0818534Z","kind":"unity-Warning","detail":"DIAGNOSTICS QA warning capture sample\nUnityEngine.Debug:LogWarning (object)\nFuchuDiagnosticsValidation:Tick () (at Assets/Editor/FuchuStationSurfaceValidation.cs:471)\nUnityEditor.EditorApplication:Internal_CallUpdateFunctions ()\n","frame":1196,"delta":0.004894798621535301}
+{"utc":"2026-12-18T12:45:54.3703428Z","kind":"frame-spike","detail":"unscaledDelta=0.9180","frame":1197,"delta":0.9179821014404297}
+{"utc":"2026-12-18T12:45:54.3703428Z","kind":"heartbeat","detail":"role=server allocated=666164289 slot=0 playing=True position=(-281.208, -13.712, -790.964) coverage=0","frame":1197,"delta":0.9179821014404297}
+{"utc":"2026-12-18T12:45:54.3703428Z","kind":"state","detail":"slot=0 active=True rev=1 generation=3 points=1 area=0 first=(54.470, -520.380) last=(54.470, -520.380)","frame":1197,"delta":0.9179821014404297}
+{"utc":"2026-12-18T12:45:54.3703428Z","kind":"state","detail":"slot=1 active=False rev=1 generation=0 points=0 area=0","frame":1197,"delta":0.9179821014404297}
+{"utc":"2026-12-18T12:45:54.3703428Z","kind":"state","detail":"slot=2 active=False rev=1 generation=0 points=0 area=0","frame":1197,"delta":0.9179821014404297}
+{"utc":"2026-12-18T12:45:54.3703428Z","kind":"state","detail":"slot=3 active=False rev=1 generation=0 points=0 area=0","frame":1197,"delta":0.9179821014404297}
+{"utc":"2026-12-18T12:45:54.3703428Z","kind":"state","detail":"slot=4 active=False rev=1 generation=0 points=0 area=0","frame":1197,"delta":0.9179821014404297}
+{"utc":"2026-12-18T12:45:55.1284870Z","kind":"frame-spike","detail":"unscaledDelta=0.7925","frame":1198,"delta":0.7924553155899048}
+{"utc":"2026-12-18T12:45:55.3365422Z","kind":"heartbeat","detail":"role=server allocated=667024911 slot=0 playing=True position=(-281.208, -13.712, -790.964) coverage=0","frame":1231,"delta":0.006797902286052704}
+{"utc":"2026-12-18T12:45:55.3365422Z","kind":"state","detail":"slot=0 active=True rev=1 generation=3 points=1 area=0 first=(54.470, -520.380) last=(54.470, -520.380)","frame":1231,"delta":0.006797902286052704}
+{"utc":"2026-12-18T12:45:55.3365422Z","kind":"state","detail":"slot=1 active=False rev=1 generation=0 points=0 area=0","frame":1231,"delta":0.006797902286052704}
+{"utc":"2026-12-18T12:45:55.3365422Z","kind":"state","detail":"slot=2 active=False rev=1 generation=0 points=0 area=0","frame":1231,"delta":0.006797902286052704}
+{"utc":"2026-12-18T12:45:55.3365422Z","kind":"state","detail":"slot=3 active=False rev=1 generation=0 points=0 area=0","frame":1231,"delta":0.006797902286052704}
+{"utc":"2026-12-18T12:45:55.3365422Z","kind":"state","detail":"slot=4 active=False rev=1 generation=0 points=0 area=0","frame":1231,"delta":0.006797902286052704}
+{"utc":"2026-12-18T12:45:56.3370074Z","kind":"session-stop","detail":"","frame":1381,"delta":0.006549397483468056}

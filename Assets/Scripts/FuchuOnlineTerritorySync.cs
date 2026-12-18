@@ -14,7 +14,7 @@ internal sealed class FuchuOnlineTerritorySync : IDisposable
     private const string RequestMessage = "Fuchu.Territory.Request.v6";
     private const string GameplayMessage = "Fuchu.Gameplay.v6";
     private const int ChunkSize = 4096;
-    private const int MaxCompressed = 2 * 1024 * 1024;
+    private const int MaxCompressed = 8 * 1024 * 1024;
     private readonly NetworkManager network;
     private readonly FuchuWalkController player;
     private readonly FuchuOnlineSimulation simulation;
@@ -125,6 +125,7 @@ internal sealed class FuchuOnlineTerritorySync : IDisposable
         {
             if ((!Ready || incoming != null && Time.unscaledTime - incomingAt > 5f) && Time.unscaledTime >= nextRequest)
             {
+                FuchuDiagnostics.Record("resync-request", "ready="+Ready+" pendingBytes="+incomingOffset);
                 incoming = null;
                 incomingOffset = 0;
                 using (var writer = new FastBufferWriter(1, Allocator.Temp))
@@ -287,6 +288,7 @@ internal sealed class FuchuOnlineTerritorySync : IDisposable
                 {
                     var target = State.Players[i]; var source = receivedGrowth[i];
                     target.BuildingPoints = source.BuildingPoints; target.MovementPoints = source.MovementPoints;
+                    target.CorrectionPreservesTrail = source.CorrectionPreservesTrail;
                     target.ToughnessPoints = source.ToughnessPoints; target.StaminaCapacityPoints = source.StaminaCapacityPoints;
                     target.Stamina = source.Stamina; target.SprintBonus = source.SprintBonus; target.AcknowledgedPose = source.AcknowledgedPose;
                     target.SlowUntil = source.SlowUntil; target.CorrectionVersion = source.CorrectionVersion; target.CorrectionPosition = source.CorrectionPosition;
@@ -350,6 +352,8 @@ internal sealed class FuchuOnlineTerritorySync : IDisposable
                 }
                 var next = FuchuOnlineTerritoryState.Deserialize(expanded.ToArray(), catalog, center);
                 if (next.Revision < State.Revision) return;
+                FuchuDiagnostics.RecordState("snapshot-before",State);
+                FuchuDiagnostics.RecordState("snapshot-after",next);
                 State = next;
                 player.BuildingEffects.SetSessionSeed(next.Seed);
                 view.BindState(next);
@@ -371,7 +375,7 @@ internal sealed class FuchuOnlineTerritorySync : IDisposable
         reader.ReadValueSafe(out int revision);
         reader.ReadValueSafe(out ushort count);
         if (count > 128 || reader.Length - reader.Position != count * 14) return;
-        if (revision != State.Revision) { Ready = false; nextRequest = 0; return; }
+        if (revision != State.Revision) { FuchuDiagnostics.Record("trail-revision-mismatch","received="+revision+" current="+State.Revision); Ready = false; nextRequest = 0; return; }
         for (int i = 0; i < count; i++)
         {
             reader.ReadValueSafe(out byte slot);

@@ -1,0 +1,6 @@
+3000 points retained; delta replica and snapshot preserve endpoints and correction flag
+2400-sample rectangle claims 80000 square metres; peak open points=2399
+Safety cap preserves all points; five-player 65536-point snapshot roundtrip, bytes=2633997
+Actual host accepts incident-equivalent 1.88m / 24.1ms without clearing existing points
+500m warp rejected; position correction preserves client reset epoch and authority trail; 2.5s stationary gap and resumed movement retain history
+Explicit reset/teleport still starts a new trail

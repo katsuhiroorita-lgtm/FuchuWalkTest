@@ -1,0 +1,8 @@
+STATION SURFACES: road / sidewalk + 760 facade walls; local rect (x:-949.74, y:-1523.94, width:1990.90, height:1996.15)
+STATION QA color patch: (141.68, -196.53)
+STATION QA color patch: (155.57, -193.05)
+STATION QA color patch: (169.22, -187.70)
+STATION QA color patch: (191.37, -200.24)
+STATION QA color patch: (212.30, -192.06)
+STATION QA owned facade walls: 10
+STATION QA PASS: 760 facade walls; real SampleScene play mode, day/night and five territory colors. Images: C:\Users\katsu\OneDrive\文档\f.e.e.l\.diagnostics\environment-20261218\StationSurfaceQA

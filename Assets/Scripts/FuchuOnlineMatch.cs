@@ -138,8 +138,9 @@ internal sealed class FuchuOnlineMatch : IDisposable
     {
         var target = sync.State.Players[slot];
         target.Position = target.CorrectionPosition = simulation.Root.InverseTransformPoint(worldPosition);
+        target.CorrectionPreservesTrail=false;
         target.CorrectionVersion++;
-        sync.State.ClearTrail(slot);
+        sync.State.ClearTrail(slot,"position-correction");
         hadPlayer[slot] = false;
     }
     internal void FillSlot(int slot)
@@ -265,8 +266,9 @@ internal sealed class FuchuOnlineMatch : IDisposable
                 {
                     nextCarHit[slot] = now + 1.5;
                     p.Position = p.CorrectionPosition = p.SpawnPosition;
+                    p.CorrectionPreservesTrail=false;
                     p.CorrectionVersion++; p.SlowUntil = 0; p.SprintBonus = 0;
-                    sync.State.ClearTrail(slot);
+                    sync.State.ClearTrail(slot,"position-correction");
                     previous = center = simulation.Root.TransformPoint(p.Position + Vector3.up * 0.9f);
                     break;
                 }

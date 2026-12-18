@@ -39,6 +39,7 @@ public sealed class FuchuFlagMarkers : MonoBehaviour
         if (player == null || !player.IsPlaying || player.MenuOpen || player.RunFinished) return;
         if (player.IsOnlineExploration) player.Online.Markers?.Request(localPosition);
         else { soloActive = true; soloPosition = localPosition; }
+        player.GetComponent<FuchuGameFeedback>()?.Play(FuchuGameFeedback.Cue.Marker);
     }
 
     internal bool TryGet(int slot, out Vector3 point)

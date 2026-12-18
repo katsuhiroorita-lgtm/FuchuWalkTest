@@ -84,7 +84,7 @@ internal sealed class FuchuTerritoryBuildings : IDisposable
             }
             foreach (Building building in model.Buildings)
             {
-                effects.Register(building.Id, building.Min, building.Max, building.MinHeight);
+                effects.Register(building.Id, building.Min, building.Max, building.MinHeight, building.GetPoints());
                 if (online != null) continue;
                 if (building.Id.Length > 0 && !knownBuildings.ContainsKey(building.Id))
                     knownBuildings.Add(building.Id, (building.Min, building.Max, building.GetPoints()));

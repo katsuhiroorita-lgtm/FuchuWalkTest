@@ -37,6 +37,15 @@ public sealed class FuchuBuildingEffects : MonoBehaviour
     private Material material;
     private float nextEmission;
     private FuchuWalkController player;
+    internal const float DisplayRadius = 300f;
+    private const int BatchBudget = 8000;
+    private readonly List<Source> nearby = new List<Source>();
+    private ParticleSystem.Particle[] liveParticles;
+    private float nextCull;
+    internal int VisibleBuildingCount => nearby.Count;
+    internal int RegisteredBuildingCount => sources.Count;
+    internal static int OrbCountFor(double effectPoints) =>
+        Mathf.Clamp(Mathf.CeilToInt((float)System.Math.Sqrt(System.Math.Max(0, effectPoints)) / 5f), 4, 32);
 
     internal uint Seed => seed;
     internal void SetSessionSeed(uint value)
@@ -119,12 +128,14 @@ public sealed class FuchuBuildingEffects : MonoBehaviour
         return (closest - center).sqrMagnitude <= 1000f * 1000f;
     }
 
-    internal void Register(string id, Vector2 min, Vector2 max, float height)
+    internal void Register(string id, Vector2 min, Vector2 max, float height, double floorAreaPoints)
     {
         Vector2 position = (min + max) * 0.5f;
-        if (string.IsNullOrEmpty(id) || (position - center).sqrMagnitude > 1000f * 1000f) return;
+        if (string.IsNullOrEmpty(id) || !OverlapsPlayableArea(Rect.MinMaxRect(min.x,min.y,max.x,max.y))) return;
         if (!sources.ContainsKey(id)) sources.Add(id, new Source());
         Source source = sources[id];
+        source.Id = id;
+        source.FloorAreaPoints = floorAreaPoints;
         source.Height = height;
         source.Footprint = Rect.MinMaxRect(min.x, min.y, max.x, max.y);
     }
@@ -136,33 +147,63 @@ public sealed class FuchuBuildingEffects : MonoBehaviour
 
     private void Update()
     {
-        if (particles == null || player == null || !player.IsPlaying || Time.time < nextEmission) return;
-        bool online = player.IsOnlineExploration;
-        if (online && !player.Online.MatchPlaying) return;
-        nextEmission = Time.time + 2f;
-        foreach (var entry in sources)
+        if (particles == null || player == null) return;
+        Vector3 local = worldRoot != null ? worldRoot.InverseTransformPoint(player.transform.position) : player.transform.position;
+        Vector2 viewer = new Vector2(local.x,local.z);
+        if (!player.IsPlaying || (player.IsOnlineExploration && !player.Online.MatchPlaying))
         {
-            Source source = entry.Value;
-            if (online)
+            particles.Clear(); nearby.Clear(); return;
+        }
+        // Reuse the buffer; immediately retire old particles after moving beyond the display radius.
+        if (Time.time >= nextCull)
+        {
+            nextCull = Time.time + .25f;
+            if (liveParticles == null) liveParticles = new ParticleSystem.Particle[24000];
+            int count = particles.GetParticles(liveParticles);
+            for (int i=0;i<count;i++)
             {
-                // Ownership and effect seed come from the host; particles are local visuals only.
-                if (!player.Online.TryGetBuildingOwner(entry.Key, out int owner) || owner >= 0) continue;
+                Vector3 p = worldRoot != null ? worldRoot.InverseTransformPoint(liveParticles[i].position) : liveParticles[i].position;
+                if ((new Vector2(p.x,p.z)-viewer).sqrMagnitude>DisplayRadius*DisplayRadius)
+                    liveParticles[i].remainingLifetime=0;
             }
-            else if (source.Captured) continue;
-            for (int side = 0; side < 4; side++)
+            particles.SetParticles(liveParticles,count);
+        }
+        if (Time.time < nextEmission) return;
+        nextEmission = Time.time + 2f;
+        nearby.Clear();
+        int requested = 0;
+        foreach (Source source in sources.Values)
+        {
+            Rect box=source.Footprint;
+            Vector2 closest=new Vector2(Mathf.Clamp(viewer.x,box.xMin,box.xMax),Mathf.Clamp(viewer.y,box.yMin,box.yMax));
+            if ((closest-viewer).sqrMagnitude>DisplayRadius*DisplayRadius)continue;
+            double points=source.FloorAreaPoints;
+            if(player.IsOnlineExploration && player.Online.TryGetBuildingPoints(source.Id,out double authoritative)) points=authoritative;
+            source.Count=OrbCountFor(PointsFor(GetEffect(source.Id),points));
+            requested+=source.Count;
+            nearby.Add(source);
+        }
+        float scale = requested>BatchBudget ? (float)BatchBudget/requested : 1f;
+        foreach(Source source in nearby)
+        {
+            int count=Mathf.Max(1,Mathf.FloorToInt(source.Count*scale));
+            Rect box=source.Footprint;
+            for (int i=0;i<count;i++)
             {
-                Rect box = source.Footprint;
-                Vector2 point = side < 2
-                    ? new Vector2(side == 0 ? box.xMin - 1f : box.xMax + 1f, Random.Range(box.yMin, box.yMax))
-                    : new Vector2(Random.Range(box.xMin, box.xMax), side == 2 ? box.yMin - 1f : box.yMax + 1f);
-                Vector3 position = new Vector3(point.x, source.Height + 0.5f, point.y);
-                particles.Emit(new ParticleSystem.EmitParams
-                {
-                    position = worldRoot != null ? worldRoot.TransformPoint(position) : position,
-                    velocity = (worldRoot != null ? worldRoot.up : Vector3.up) * Random.Range(0.7f, 1.2f),
-                    startSize = Random.Range(0.5f, 0.9f),
-                    startColor = EffectColor(GetEffect(entry.Key))
-                }, 1);
+                int side=i%4;
+                Vector2 point=side<2
+                    ?new Vector2(side==0?box.xMin-1f:box.xMax+1f,Random.Range(box.yMin,box.yMax))
+                    :new Vector2(Random.Range(box.xMin,box.xMax),side==2?box.yMin-1f:box.yMax+1f);
+                // Large buildings can straddle the radius. Emit only from the nearby part.
+                if((point-viewer).sqrMagnitude>DisplayRadius*DisplayRadius)
+                    point=new Vector2(Mathf.Clamp(viewer.x,box.xMin,box.xMax),Mathf.Clamp(viewer.y,box.yMin,box.yMax));
+                if((point-viewer).sqrMagnitude>DisplayRadius*DisplayRadius)continue;
+                Vector3 position=new Vector3(point.x,source.Height+.5f,point.y);
+                particles.Emit(new ParticleSystem.EmitParams {
+                    position=worldRoot!=null?worldRoot.TransformPoint(position):position,
+                    velocity=(worldRoot!=null?worldRoot.up:Vector3.up)*Random.Range(.7f,1.2f),
+                    startSize=Random.Range(.5f,.9f),startColor=EffectColor(GetEffect(source.Id))
+                },1);
             }
         }
     }
@@ -175,6 +216,9 @@ public sealed class FuchuBuildingEffects : MonoBehaviour
 
     private sealed class Source
     {
+        public string Id;
+        public double FloorAreaPoints;
+        public int Count;
         public float Height;
         public Rect Footprint;
         public bool Captured;

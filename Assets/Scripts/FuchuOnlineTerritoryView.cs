@@ -31,7 +31,7 @@ public sealed class FuchuOnlineTerritoryView : MonoBehaviour
         var items = new GameObject("Online Recovery Items");
         items.transform.SetParent(player.transform.parent, false);
         recovery = items.AddComponent<FuchuOnlineRecoveryView>();
-        recovery.Bind(initial);
+        recovery.Bind(initial, player);
         BuildingMaterials = new Material[5];
         Shader shader = Resources.Load<Shader>("FuchuTerritoryColor");
         for (int i = 0; i < ground.Length; i++)
