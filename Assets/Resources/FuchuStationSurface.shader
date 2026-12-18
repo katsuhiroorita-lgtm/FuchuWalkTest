@@ -53,12 +53,52 @@ Shader "Fuchu/Station Surface"
             float4x4 _WorldToStation;
             float4 _StationRect;
             float _StationKind, _TileMeters;
+            float MeadowHash(float2 cell)
+            {
+                float3 h = frac(cell.xyx * float3(.1031,.1030,.0973));
+                h += dot(h, h.yzx + 33.33);
+                return frac((h.x + h.y) * h.z);
+            }
+            float MeadowNoise(float2 p)
+            {
+                float2 cell = floor(p), t = frac(p);
+                t = t*t*(3-2*t);
+                return lerp(lerp(MeadowHash(cell), MeadowHash(cell+float2(1,0)), t.x),
+                            lerp(MeadowHash(cell+float2(0,1)), MeadowHash(cell+1), t.x), t.y);
+            }
+            // Short tapered leaves, with pixel-footprint filtering at grazing angles.
+            float Leaves(float2 p, float footprint)
+            {
+                float seed = MeadowHash(floor(p));
+                float2 q = frac(p)-.5;
+                q.x += q.y*(seed-.5)*1.45;
+                float d = max(abs(q.x)-(.075-.12*q.y), abs(q.y)-.38);
+                return (1-smoothstep(-.01, .02+footprint, d))*(seed-.28);
+            }
+            half3 Meadow(float2 p)
+            {
+                float pixel = max(length(ddx(p)), length(ddy(p)));
+                float patchMix = .6*MeadowNoise(p*.23)+.4*MeadowNoise(p*1.31);
+                half3 grass = lerp(half3(.045,.105,.035), half3(.215,.305,.082), patchMix);
+                float grain = MeadowNoise(p*14)-.5;
+                grass *= 1 + grain*.65*(1-smoothstep(.025,.14,pixel));
+                float2 rotated = float2(.8*p.x+.6*p.y, -.6*p.x+.8*p.y);
+                float leaves = Leaves(p*float2(26,9),pixel*13)
+                             + Leaves(rotated*float2(35,12)+.37,pixel*17);
+                return grass*(1+leaves*.85*(1-smoothstep(.006,.035,pixel)));
+            }
             void StationSurface(float2 uv, float3 world, float3 normal, out SurfaceData surface)
             {
                 InitializeStandardLitSurfaceData(uv, surface);
                 float3 p = mul(_WorldToStation, float4(world,1)).xyz;
                 float2 areaUV = (p.xz - _StationRect.xy) / _StationRect.zw;
                 float inside = step(0,areaUV.x)*step(areaUV.x,1)*step(0,areaUV.y)*step(areaUV.y,1);
+                if (_StationKind > 0.5 && _StationKind < 1.5)
+                {
+                    surface.albedo = Meadow(p.xz);
+                    surface.smoothness = .06;
+                    inside *= SAMPLE_TEXTURE2D(_SidewalkMask,sampler_SidewalkMask,areaUV).r;
+                }
                 if (inside <= 0) return;
                 float3 n = normalize(mul((float3x3)_WorldToStation, normal));
                 float2 tileUV = p.xz / _TileMeters;
@@ -67,9 +107,6 @@ Shader "Fuchu/Station Surface"
                     tileUV = (abs(n.x)>abs(n.z) ? p.zy : p.xy) / _TileMeters;
                     inside *= 1-step(0.4,abs(n.y)); // Roofs remain unchanged.
                 }
-                if (_StationKind > 0.5 && _StationKind < 1.5)
-                    inside *= SAMPLE_TEXTURE2D(_SidewalkMask,sampler_SidewalkMask,areaUV).r;
-                if (inside <= 0) return;
                 half3 albedo = SAMPLE_TEXTURE2D(_StationMap,sampler_StationMap,tileUV).rgb;
                 surface.albedo = lerp(surface.albedo,albedo,inside);
                 surface.smoothness = lerp(surface.smoothness,0.16,inside);

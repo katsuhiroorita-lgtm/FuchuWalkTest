@@ -13,7 +13,7 @@ using UnityEngine;
 /// <summary>Explicit opt-in Relay session and NGO pose synchronization. No cloud requests in Awake/Start.</summary>
 public sealed class FuchuOnlineConnection : MonoBehaviour
 {
-    public const int ProtocolVersion = 9;
+    public const int ProtocolVersion = 10;
     private const string KnockbackMessage = "Fuchu.Match.Knockback.v8";
     private const string AnimationMessage = "Fuchu.Visual.Animation.v1";
     private const string PoseMessage = "Fuchu.Preview.Pose.v6";
@@ -61,7 +61,7 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
     private bool showedResults;
     internal double ServerTime => network != null && network.IsListening ? network.ServerTime.Time : 0;
     internal bool MatchPlaying => territorySync != null && territorySync.Ready && territorySync.State.Playing && ServerTime < territorySync.State.MatchDeadline;
-    internal double RemainingSeconds => territorySync != null && territorySync.State.MatchStarted ? Math.Max(0, territorySync.State.MatchDeadline - ServerTime) : 300;
+    internal double RemainingSeconds => territorySync != null && territorySync.State.MatchStarted ? Math.Max(0, territorySync.State.MatchDeadline - ServerTime) : FuchuOnlineTerritoryState.MatchSeconds;
     internal bool MatchStarted => territorySync != null && territorySync.State.MatchStarted;
     internal bool MatchFinished => territorySync != null && territorySync.State.MatchFinished;
     private double MatchStartAt => territorySync != null ? territorySync.State.MatchStartAt : 0;
@@ -101,7 +101,7 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
     private bool handlersRegistered;
     private bool pageOpen;
     private bool costsConfirmed;
-    private bool placedNearHost;
+    private bool receivedSpawn;
     private string joinCode = "";
     private string status = "未接続";
     private float nextSend;
@@ -228,7 +228,28 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
             Yaw = player != null ? player.transform.localEulerAngles.y : 0 };
         match?.HumanJoined(slot);
         territorySync.Bind(slot, id);
+        var owner = territorySync.State.Players[slot];
+        owner.Position = owner.SpawnPosition = poses[id].Position =
+            network.IsHost && id == network.LocalClientId ? simulation.Spawn : RandomRoadStart();
+        owner.HasPosition = true;
         if (dedicated) Debug.Log($"[FuchuServer] CONNECT peer={id} slot={slot} humans={poses.Count}");
+    }
+
+    private Vector3 RandomRoadStart()
+    {
+        var roads = simulation.RecoveryLocations;
+        if (roads == null || roads.Count == 0) return simulation.Spawn;
+        int first = UnityEngine.Random.Range(0, roads.Count);
+        for (int i = 0; i < roads.Count; i++)
+        {
+            Vector3 point = roads[(first + i) % roads.Count];
+            bool clear = true;
+            foreach (var other in territorySync.State.Players)
+                if (other.Active && other.HasPosition && (other.Position - point).sqrMagnitude < 50f * 50f)
+                { clear = false; break; }
+            if (clear) return point + Vector3.up * 0.1f;
+        }
+        return roads[first] + Vector3.up * 0.1f;
     }
 
     private void OnDisconnected(ulong id)
@@ -361,11 +382,11 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
             territorySync.Bind(pose.Slot, pair.Key);
             var participant = territorySync.State.Players[pose.Slot];
             participant.CorrectionVersion = previous.Players[pose.Slot].CorrectionVersion + 1;
-            participant.CorrectionPosition = participant.SpawnPosition = participant.Position = simulation.Spawn;
+            participant.CorrectionPosition = participant.SpawnPosition = participant.Position = RandomRoadStart();
             participant.HasPosition = true;
             pose.HasRecord = false;
             pose.KnockbackRequestUntil = 0;
-            pose.Position = simulation.Spawn;
+            pose.Position = participant.Position;
         }
         for (int slot = 0; slot < MaxPlayers; slot++)
             if (!territorySync.State.Players[slot].Active) match.FillSlot(slot);
@@ -406,7 +427,7 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
             match = new FuchuOnlineMatch(simulation, network, territorySync, Colors);
             showedResults = false;
             if (network.IsHost) { FuchuBattleMatch.Tint(localVisual, Colors[0]); player.SetRecorderColor(ColorNames[0]); }
-            status = "接続しました。ホストが「5分間の試合を開始」を押すと試合が始まります。";
+            status = "接続しました。ホストが「10分間の試合を開始」を押すと試合が始まります。";
         }
         catch (Exception exception)
         {
@@ -485,7 +506,7 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
         }
         handlersRegistered = false;
         receivedSnapshot = poseSequence = snapshotSequence = 0;
-        placedNearHost = false;
+        receivedSpawn = false;
         localResetEpoch = 0;
         observedMatchStart = 0;
         controlPeer = ulong.MaxValue;
@@ -564,7 +585,7 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
             return;
         }
         foreach (FuchuOnlineAvatar avatar in avatars.Values) avatar.Tick(Time.unscaledDeltaTime);
-        if (!network.IsServer && !placedNearHost) return;
+        if (!network.IsServer && !receivedSpawn) return;
         if (Time.unscaledTime < nextSend) return;
         nextSend = Time.unscaledTime + SendInterval;
         if (player != null) SendLocalAnimation();
@@ -744,11 +765,6 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
         if (sequence <= receivedSnapshot || count > MaxPlayers || reader.Length - reader.Position != count * 25) return;
         if (!ValidPose(spawn, spawnYaw)) return;
         receivedSnapshot = sequence; controlPeer = startPeer;
-        if (!placedNearHost)
-        {
-            player.PlaceOnlineNear(spawn, spawnYaw);
-            placedNearHost = true;
-        }
         snapshotGeneration++;
         for (int i = 0; i < count; i++)
         {
@@ -757,7 +773,17 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
             reader.ReadValueSafe(out Vector3 position);
             reader.ReadValueSafe(out float yaw);
             if (slot >= Colors.Length || !ValidPose(position, yaw)) continue;
-            if (id == network.LocalClientId) { FuchuBattleMatch.Tint(localVisual, Colors[slot]); player.SetRecorderColor(ColorNames[slot]); continue; }
+            if (id == network.LocalClientId)
+            {
+                if (!receivedSpawn)
+                {
+                    player.PlaceOnline(position, yaw);
+                    receivedSpawn = true;
+                }
+                FuchuBattleMatch.Tint(localVisual, Colors[slot]);
+                player.SetRecorderColor(ColorNames[slot]);
+                continue;
+            }
             SetAvatar(id, slot, position, yaw);
             avatars[id].SeenInSnapshot = snapshotGeneration;
         }
@@ -775,7 +801,7 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
     internal void DrawMenu(GUIStyle heading, GUIStyle text)
     {
         GUI.Label(new Rect(24, 18, 592, 32), "オンライン対戦", heading);
-        GUI.Label(new Rect(24, 58, 592, 52), "領域・成長・回復・NPC・道路上の接触をホストが管理します。\n不足人数をNPCで補い、5人で5分間対戦します。", text);
+        GUI.Label(new Rect(24, 58, 592, 52), "領域・成長・回復・NPC・道路上の接触をホストが管理します。\n不足人数をNPCで補い、5人で10分間対戦します。", text);
         GUI.Label(new Rect(24, 117, 592, 76), status, text);
         bool previous = GUI.enabled;
         GUI.enabled = previous && !busy;
@@ -791,7 +817,7 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
             {
                 bool canStart = CanScheduleMatch;
                 GUI.enabled = previous && !busy && canStart;
-                if (GUI.Button(new Rect(24, 358, 592, 40), "5分間の試合を開始（空き枠はNPC）"))
+                if (GUI.Button(new Rect(24, 358, 592, 40), "10分間の試合を開始（空き枠はNPC）"))
                     RequestMatchStart();
                 GUI.enabled = previous && !busy;
             }

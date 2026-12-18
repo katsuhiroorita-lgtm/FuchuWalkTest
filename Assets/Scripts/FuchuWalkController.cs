@@ -10,7 +10,10 @@ using UnityEngine.SceneManagement;
 [RequireComponent(typeof(CharacterController))]
 public sealed class FuchuWalkController : MonoBehaviour
 {
-    private const double RunDurationSeconds = 5.0 * 60.0;
+    private const double RunDurationSeconds = FuchuOnlineTerritoryState.MatchSeconds;
+    internal static double RegenerateStamina(double current, double maximum) =>
+        System.Math.Min(maximum, current + 5.0 * Time.deltaTime);
+
     internal const double BaseStamina = 1000.0;
     internal const float SprintStaminaPerSecond = 20f;
     internal const double PointsPerSprintBonus = 100.0;
@@ -261,31 +264,11 @@ public sealed class FuchuWalkController : MonoBehaviour
         PauseForMenu();
     }
 
-    internal void PlaceOnlineNear(Vector3 hostPosition, float yaw)
+    internal void PlaceOnline(Vector3 position, float yaw)
     {
         if (!IsOnlineExploration) return;
-        Vector3 candidate = hostPosition + Quaternion.Euler(0f, yaw, 0f) * Vector3.right * 2f;
-        Transform root = transform.parent;
-        Transform road = root != null ? root.Find("FuchuLocalRoads_1000m") : null;
         characterController.enabled = false;
-        Vector3 target = root != null ? root.TransformPoint(hostPosition) : hostPosition;
-        if (road != null && road.TryGetComponent(out Collider surface))
-        {
-            Vector3 point = root.TransformPoint(candidate);
-            if (surface.Raycast(new Ray(point + transform.up * 20f, -transform.up), out RaycastHit hit, 40f))
-            {
-                Vector3 feet = hit.point + transform.up * (characterController.skinWidth + 0.02f);
-                float radius = characterController.radius;
-                if (!Physics.CheckCapsule(feet + transform.up * radius,
-                    feet + transform.up * (characterController.height - radius), radius,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                {
-                    Vector3 footOffset = transform.TransformVector(characterController.center - Vector3.up * characterController.height * 0.5f);
-                    target = feet - footOffset;
-                }
-            }
-        }
-        transform.position = target;
+        transform.localPosition = position;
         transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
         onlineStartingPosition = transform.localPosition;
         onlineStartingRotation = transform.localRotation;
@@ -312,8 +295,18 @@ public sealed class FuchuWalkController : MonoBehaviour
 
         characterController.enabled = false;
         Physics.SyncTransforms();
-        foreach (Vector2 point in SpawnPoints)
+        // Sample the playable disk first, keeping known roads as a fallback.
+        for (int i = 0; i < 256 + SpawnPoints.Length; i++)
         {
+            Vector2 point;
+            if (i < 256)
+            {
+                Vector2 offset = Random.insideUnitCircle * 990f;
+                Vector3 local = BuildingEffects.PlayableCenter + new Vector3(offset.x, 0, offset.y);
+                Vector3 meshPoint = road.InverseTransformPoint(transform.parent.TransformPoint(local));
+                point = new Vector2(meshPoint.x, meshPoint.z);
+            }
+            else point = SpawnPoints[i - 256];
             Vector3 rayStart = road.TransformPoint(new Vector3(point.x, roadBounds.max.y + 1f, point.y));
             if (!spawnRoad.Raycast(new Ray(rayStart, -road.up), out RaycastHit hit, roadBounds.size.y + 2f) ||
                 Vector3.Angle(hit.normal, up) > characterController.slopeLimit)
@@ -323,7 +316,10 @@ public sealed class FuchuWalkController : MonoBehaviour
             Vector3 lower = feet + up * radius;
             Vector3 upper = feet + up * (height - radius);
             if (!Physics.CheckCapsule(lower, upper, radius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
                 validPositions.Add(feet - footOffset);
+                if (i < 256) break;
+            }
         }
         if (validPositions.Count > 0)
         {
@@ -332,7 +328,7 @@ public sealed class FuchuWalkController : MonoBehaviour
         }
         else
         {
-            Debug.LogWarning("開始地点の10候補に立てる場所が見つからなかったため、従来の開始地点を使います。", this);
+            Debug.LogWarning("開始地点の候補に立てる場所が見つからなかったため、従来の開始地点を使います。", this);
         }
         characterController.enabled = true;
     }
@@ -347,6 +343,7 @@ public sealed class FuchuWalkController : MonoBehaviour
         }
 
         SyncOwnedGrowth();
+        if (!IsOnlineExploration) Stamina = RegenerateStamina(Stamina, MaxStamina);
         if (IsOnlineExploration && Online.Countdown > 0)
         { OnlineSprintRequested = false; return; }
         Keyboard keyboard = Keyboard.current;
@@ -399,7 +396,8 @@ public sealed class FuchuWalkController : MonoBehaviour
         input = Vector2.ClampMagnitude(input, 1f);
 
         OnlineSprintRequested = input != Vector2.zero && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
-        bool sprinting = Stamina > 0.0 && OnlineSprintRequested;
+        bool sprinting = OnlineSprintRequested && Stamina >= SprintStaminaPerSecond * Time.deltaTime && Stamina > 0;
+        OnlineSprintRequested = sprinting;
         if (sprinting)
         {
             float targetBonus = SpeedLevel - 1;

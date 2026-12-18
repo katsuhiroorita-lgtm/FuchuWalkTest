@@ -9,7 +9,7 @@ internal sealed class FuchuOnlineTerritoryState
 {
     internal const int PlayerCount = 5;
     internal const double CountdownSeconds = 3;
-    internal const double MatchSeconds = 300;
+    internal const double MatchSeconds = 10 * 60;
     internal const int MaxTrailPoints = 65536;
     internal const int MaxSnapshotBytes = 8 * 1024 * 1024;
     internal sealed class Participant

@@ -148,8 +148,10 @@ internal sealed class FuchuOnlineMatch : IDisposable
         if (!network.IsServer || sync.State.MatchFinished) return;
         HumanJoined(slot);
         sync.BindNpc((byte)slot);
-        var starts = new List<Vector3> { simulation.Spawn };
-        foreach (var bot in bots) if (bot != null) starts.Add(bot.transform.localPosition);
+        var starts = new List<Vector3>();
+        foreach (var other in sync.State.Players)
+            if (other.Active && other.HasPosition) starts.Add(other.Position);
+        if (!simulation.Dedicated) starts.Add(simulation.Spawn);
         bots[slot] = simulation.CreateNpc(slot, colors[slot], sync.State, starts);
         var owner = sync.State.Players[slot];
         owner.Position = owner.SpawnPosition = bots[slot].transform.localPosition; owner.HasPosition = true;
@@ -188,6 +190,9 @@ internal sealed class FuchuOnlineMatch : IDisposable
         }
         if (playing)
         {
+            foreach (var participant in sync.State.Players)
+                if (participant.Active)
+                    participant.Stamina = FuchuWalkController.RegenerateStamina(participant.Stamina, participant.MaxStamina);
             foreach (var actor in actors)
             {
                 if (actor.KnockbackAt < 0 || !actor.Root.gameObject.activeSelf) continue;

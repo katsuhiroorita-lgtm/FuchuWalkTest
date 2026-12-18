@@ -85,13 +85,13 @@ public sealed class FuchuBattleNpc : MonoBehaviour
         reachableItem = CanReachItem;
         Transform road = transform.parent != null ? transform.parent.Find("FuchuLocalRoads_1000m") : null;
         if (road != null) roadCollider = road.GetComponent<Collider>();
-        // Prefer separate nearby blocks, so the first local match can be observed without crossing the city.
+        bool reverse = UnityEngine.Random.value < 0.5f;
         float best = float.PositiveInfinity;
         Vector3 local = simulation != null ? simulation.Spawn : controller.transform.localPosition;
         foreach (List<int> loop in loops)
         {
-            Vector3 start = nodes[loop[0]].Center;
-            float score = Vector3.Distance(start, local) + UnityEngine.Random.Range(0f, 100f);
+            Vector3 start = nodes[loop[reverse ? loop.Count - 1 : 0]].Center;
+            float score = UnityEngine.Random.value;
             foreach (Vector3 previous in starts)
                 if (Vector3.Distance(previous, start) < 50f) score += 2000f;
             if (score >= best) continue;
@@ -117,7 +117,7 @@ public sealed class FuchuBattleNpc : MonoBehaviour
                 for (int i = 0; i < nodes.Length; i++)
                 {
                     if (nodes[i].Neighbors.Count == 0) continue;
-                    float score = Vector3.Distance(nodes[i].Center, local);
+                    float score = UnityEngine.Random.value;
                     foreach (Vector3 previous in starts)
                         if (Vector3.Distance(previous, nodes[i].Center) < 15f) score += 2000f;
                     if (score >= nearestScore) continue;
@@ -133,7 +133,7 @@ public sealed class FuchuBattleNpc : MonoBehaviour
             roaming = true;
             route = new List<int> { nearest, nodes[nearest].Neighbors[0] };
         }
-        if (UnityEngine.Random.value < 0.5f) route.Reverse();
+        if (reverse && !roaming) route.Reverse();
         transform.localPosition = nodes[route[0]].Center + Vector3.up * 0.03f;
         target = 1;
         if (onlineState != null)
@@ -427,7 +427,7 @@ public sealed class FuchuBattleNpc : MonoBehaviour
         }
         if (Time.time < knockbackUntil) return;
         if (planning) return;
-        stamina = Math.Min(stamina, MaxStamina);
+        stamina = onlineState == null ? FuchuWalkController.RegenerateStamina(stamina, MaxStamina) : Math.Min(stamina, MaxStamina);
         sprintBonus = Mathf.Min(sprintBonus, SpeedLevel - 1);
         UpdateItemTarget();
         RecordTrail();
