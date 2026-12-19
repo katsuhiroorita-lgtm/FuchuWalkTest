@@ -21,7 +21,7 @@ public sealed class FuchuWalkHud : MonoBehaviour
     private float gameMinutes;
     private float timeSpeed = 1f;
     private float weatherTimer;
-    private Texture2D whiteTexture;
+    private Texture2D whiteTexture, mapArrow;
     private Texture2D cloudTexture;
     private Texture2D starTexture;
     private Material cloudMaterial;
@@ -172,14 +172,8 @@ public sealed class FuchuWalkHud : MonoBehaviour
         fieldMap ??= new FuchuFieldMap(player);
         GUI.DrawTexture(frame, fieldMap.UpdateImage(player));
         GUI.Label(new Rect(frame.x, frame.y - 36f, frame.width, 32f), "フィールドマップ", resultTitleStyle);
-        var marker = fieldMap.Marker(player.transform.localPosition);
-        if ((marker - new Vector2(0.5f, 0.5f)).sqrMagnitude <= 0.25f)
-        {
-            Vector2 point = frame.position + Vector2.Scale(marker, frame.size);
-            GUI.DrawTexture(new Rect(point.x - 4f, point.y - 4f, 8f, 8f), whiteTexture);
-        }
         int flagSlot = player.IsOnlineExploration ? player.Online.LocalSlot : 0;
-        if (player.FlagMarkers != null && player.FlagMarkers.TryGet(flagSlot, out Vector3 flagPosition))
+        if (flagSlot >= 0 && player.FlagMarkers != null && player.FlagMarkers.TryGet(flagSlot, out Vector3 flagPosition))
         {
             Vector2 flagPoint = frame.position + Vector2.Scale(fieldMap.Marker(flagPosition), frame.size);
             GUI.color = player.IsOnlineExploration ? FuchuOnlineConnection.DisplayColor(flagSlot) : player.Battle.Players[0].Color;
@@ -187,9 +181,56 @@ public sealed class FuchuWalkHud : MonoBehaviour
             GUI.DrawTexture(new Rect(flagPoint.x+2, flagPoint.y-12, 9, 6), whiteTexture);
             GUI.color = Color.white;
         }
-        GUI.Label(new Rect(frame.x, frame.yMax + 6f, frame.width, 26f), "白点：現在地　旗：自分のマーカー　Tabを離すと閉じる", textStyle);
+        // Paint the local arrow last so it stays visible when players meet.
+        for (int slot = 0; slot < FuchuBattleMatch.PlayerCount; slot++)
+            if (slot != flagSlot) DrawMapArrow(frame, slot, false);
+        if (flagSlot >= 0) DrawMapArrow(frame, flagSlot, true);
+        GUI.Label(new Rect(frame.x, frame.yMax + 6f, frame.width, 26f), "白ふちの矢印：自分　旗：自分のマーカー　Tabを離すと閉じる", textStyle);
         GUI.color = previousColor;
         GUI.depth = previousDepth;
+    }
+
+    private void DrawMapArrow(Rect frame, int slot, bool local)
+    {
+        bool online = player.IsOnlineExploration;
+        Transform character = local ? player.transform :
+            online ? player.Online.MapCharacter(slot) : player.Battle.Players[slot].Character;
+        if (character == null) return;
+        Vector2 marker = fieldMap.Marker(character.localPosition);
+        Vector2 point = frame.position + Vector2.Scale(marker, frame.size);
+        Color color = online ? FuchuOnlineConnection.DisplayColor(slot) : player.Battle.Players[slot].Color;
+        float size = Mathf.Clamp(frame.width * .04f, 28f, 48f) * (local ? 1.4f : 1f);
+        if (mapArrow == null) mapArrow = CreateMapArrow();
+        Matrix4x4 previous = GUI.matrix;
+        GUIUtility.RotateAroundPivot(character.localEulerAngles.y, point);
+        DrawLayer(size, Color.black);
+        if (local) DrawLayer(size * .88f, Color.white);
+        DrawLayer(size * (local ? .66f : .78f), color);
+        GUI.matrix = previous;
+        GUI.color = Color.white;
+
+        void DrawLayer(float width, Color tint)
+        {
+            GUI.color = tint;
+            GUI.DrawTexture(new Rect(point.x - width/2, point.y - width/2, width, width), mapArrow);
+        }
+    }
+
+    private static Texture2D CreateMapArrow()
+    {
+        const int size = 96;
+        var icon = new Texture2D(size, size, TextureFormat.RGBA32, true)
+            { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = Mathf.Abs((x + .5f) / size - .5f);
+                float height = (y + .5f) / size;
+                bool inside = height < .98f - 2.2f * dx && height > .26f - .58f * dx;
+                icon.SetPixel(x, y, inside ? Color.white : new Color(1, 1, 1, 0));
+            }
+        icon.Apply(true, true);
+        return icon;
     }
 
     private void DrawOnlineCountdown()
@@ -732,6 +773,7 @@ public sealed class FuchuWalkHud : MonoBehaviour
         if (starMaterial != null) Destroy(starMaterial);
         if (cloudTexture != null) Destroy(cloudTexture);
         if (starTexture != null) Destroy(starTexture);
+        if (mapArrow != null) Destroy(mapArrow);
         if (whiteTexture != null) Destroy(whiteTexture);
     }
 }

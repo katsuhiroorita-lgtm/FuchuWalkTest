@@ -71,6 +71,14 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
     internal bool CanScheduleMatch => CanStartMatch && TerritoryReady && !busy;
     private double observedMatchStart;
     internal FuchuOnlineTerritoryState DisplayState => territorySync?.State;
+    internal Transform MapCharacter(int slot)
+    {
+        var participant = DisplayState?.Players[slot];
+        if (participant == null || !participant.Active) return null;
+        if (participant.IsNpc && network.IsServer) return match?.Bot(slot)?.transform;
+        return avatars.TryGetValue(participant.Peer, out var avatar) ? avatar.Character : null;
+    }
+
     internal int LocalSlot => territorySync != null && network != null ? territorySync.State.SlotOf(network.LocalClientId) : -1;
     internal double LocalCoverage => (LocalGrowth?.Shape.ClaimedSquareMeters ?? 0.0) / (Math.PI * 1000.0 * 1000.0);
     internal string RoomCode => direct ? serverAddress + ":" + serverPort : session?.Code ?? "";

@@ -19,6 +19,7 @@ internal sealed class FuchuOnlineAvatar : IDisposable
         hasMotion = true; jumpSequence = sequence;
         grounded = (flags & 1) != 0; sprinting = (flags & 2) != 0;
     }
+    internal Transform Character => root.transform;
     internal int SeenInSnapshot;
 
     internal FuchuOnlineAvatar(Transform worldRoot, ulong id, Color color, string colorName, Vector3 position, float yaw)

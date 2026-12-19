@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
 /// <summary>Colors whole PLATEAU building features without changing the meshes used for picking.</summary>
-internal sealed class FuchuTerritoryBuildings : IDisposable
+internal sealed partial class FuchuTerritoryBuildings : IDisposable
 {
     internal const string OverlayName = "FuchuTerritoryBuildingColor";
 
@@ -80,6 +80,7 @@ internal sealed class FuchuTerritoryBuildings : IDisposable
             if (model.Primitives.Count == 0)
             {
                 ReadBuildingGeometry(metadata, model);
+                if (cyberActive) QueueCyber(model);
                 model.LastCheckedVersion = -1;
             }
             foreach (Building building in model.Buildings)
@@ -232,12 +233,21 @@ internal sealed class FuchuTerritoryBuildings : IDisposable
     private void ApplyColor(Primitive primitive)
     {
         if (primitive.Source == null) return;
+        if (primitive.Cyber != null)
+        {
+            SyncCyberColors(primitive);
+            if (primitive.Cyber.Remainder == null)
+            {
+                if (primitive.OverlayMesh != null) primitive.OverlayMesh.Clear();
+                return;
+            }
+        }
         var coloredIndices = new List<int>[FuchuBattleMatch.PlayerCount];
         for (int i = 0; i < coloredIndices.Length; i++) coloredIndices[i] = new List<int>();
         for (int face = 0; face < primitive.Faces.Length; face++)
         {
             Building building = primitive.Faces[face];
-            if (building == null || building.Owner < 0) continue;
+            if (building == null || building.Owner < 0 || (primitive.Cyber != null && building.InField)) continue;
             int index = face * 3;
             coloredIndices[building.Owner].Add(primitive.Indices[index]);
             coloredIndices[building.Owner].Add(primitive.Indices[index + 1]);
@@ -312,6 +322,8 @@ internal sealed class FuchuTerritoryBuildings : IDisposable
 
     public void Dispose()
     {
+        ClearCyber();
+        if (cyberMaterial != null) Object.Destroy(cyberMaterial);
         foreach (LoadedModel model in models.Values) model.Dispose();
         foreach (var entry in facadeMaterials)
         {
@@ -325,6 +337,7 @@ internal sealed class FuchuTerritoryBuildings : IDisposable
         public Vector2 Min = Vector2.positiveInfinity;
         public Vector2 Max = Vector2.negativeInfinity;
         public float MinHeight = float.PositiveInfinity;
+        public bool InField;
         public int Owner = -1;
         private readonly CesiumPropertyTable table;
         private readonly long featureId;
@@ -362,6 +375,7 @@ internal sealed class FuchuTerritoryBuildings : IDisposable
         public readonly Mesh Mesh;
         public readonly int[] Indices;
         public readonly Building[] Faces;
+        public CyberPart Cyber;
         public Mesh OverlayMesh;
         public MeshRenderer OverlayRenderer;
 
@@ -385,6 +399,7 @@ internal sealed class FuchuTerritoryBuildings : IDisposable
         {
             foreach (Primitive primitive in Primitives)
             {
+                ReleaseCyber(primitive);
                 if (primitive.OverlayRenderer != null) Object.Destroy(primitive.OverlayRenderer.gameObject);
                 if (primitive.OverlayMesh != null) Object.Destroy(primitive.OverlayMesh);
             }

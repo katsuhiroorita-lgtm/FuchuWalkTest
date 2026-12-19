@@ -38,7 +38,23 @@ public sealed class FuchuTrafficSpawner : MonoBehaviour
     internal void CollectOnlineActors(List<FuchuOnlineMatch.Actor> output)
     {
         foreach (CarState car in cars)
-            output.Add(new FuchuOnlineMatch.Actor(car.Root, car.Visual, (byte)car.Type, VehicleSize(car.Type)));
+        {
+            car.Actor = new FuchuOnlineMatch.Actor(car.Root, car.Visual, (byte)car.Type, VehicleSize(car.Type));
+            output.Add(car.Actor);
+        }
+    }
+
+    internal void CollectKnockbackCars(FuchuKnockback.Strike strike, Vector3 direction)
+    {
+        foreach (var car in cars)
+        {
+            if (!car.Root.gameObject.activeSelf) continue;
+            strike.AddVehicle(car.Visual, VehicleSize(car.Type), () =>
+            {
+                cars.Remove(car);
+                FuchuKnockback.LaunchAlong(car.Root, transform.up, direction, transform.forward);
+            });
+        }
     }
 
     private void Start()
@@ -121,7 +137,7 @@ public sealed class FuchuTrafficSpawner : MonoBehaviour
         if (nodes == null || dt <= 0f) return;
         foreach (CarState car in cars)
         {
-            if (!car.Root.gameObject.activeSelf) continue;
+            if (!car.Root.gameObject.activeSelf || car.Actor?.KnockbackAt >= 0) continue;
             Vector3 position = car.Root.localPosition;
             Vector3 target = nodes[car.TargetNode].Center;
             Vector3 direction = target - position;
@@ -435,6 +451,7 @@ public sealed class FuchuTrafficSpawner : MonoBehaviour
 
     private sealed class CarState
     {
+        public FuchuOnlineMatch.Actor Actor;
         public readonly VehicleType Type;
         public readonly Transform Root, Visual;
         public readonly float Speed;

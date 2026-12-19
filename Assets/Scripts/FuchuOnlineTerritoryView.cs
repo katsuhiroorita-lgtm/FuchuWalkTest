@@ -55,6 +55,7 @@ public sealed class FuchuOnlineTerritoryView : MonoBehaviour
         if (displayedRevision != state.Revision && refreshing == null)
             refreshing = StartCoroutine(RefreshGround());
         buildings?.RefreshLoadedBuildings();
+        buildings?.UpdateCyber();
     }
     private IEnumerator RefreshGround()
     {

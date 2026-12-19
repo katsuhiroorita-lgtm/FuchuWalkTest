@@ -78,8 +78,13 @@ public sealed class FuchuWalkingTerritory : MonoBehaviour
     private void Update()
     {
         if (!runFinished && Time.timeScale > 0f)
+        {
             buildings?.RefreshLoadedBuildings();
+            buildings?.UpdateCyber();
+        }
     }
+
+    private void OnDisable() => buildings?.ClearCyber();
 
     private void LateUpdate()
     {

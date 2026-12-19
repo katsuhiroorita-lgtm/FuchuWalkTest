@@ -23,6 +23,25 @@ public sealed class FuchuKnockback : MonoBehaviour
             this.direction = direction;
         }
 
+        // Use the oriented footprint so a bus can be struck at either end.
+        internal void AddVehicle(Transform visual, Vector3 size, Action hit)
+        {
+            if ((visual.position - origin).sqrMagnitude > (AttackRange + size.z) * (AttackRange + size.z)) return;
+            Vector3 local = visual.InverseTransformPoint(origin);
+            local.y = 0;
+            var body = new Bounds(Vector3.zero, new Vector3(size.x, 1, size.z));
+            Vector3 point = visual.TransformPoint(body.ClosestPoint(local));
+            if (!InReach(origin, direction, point))
+            {
+                Vector3 forward = visual.InverseTransformDirection(direction);
+                forward.y = 0;
+                var ray = new Ray(local, forward.normalized);
+                if (!body.IntersectRay(ray, out float distance)) return;
+                point = visual.TransformPoint(ray.GetPoint(distance));
+            }
+            AddTarget(point, hit);
+        }
+
         internal void AddTarget(Vector3 position, Action hit)
         {
             if (!InReach(origin, direction, position)) return;
@@ -72,10 +91,15 @@ public sealed class FuchuKnockback : MonoBehaviour
 
     internal static void Launch(Transform target, Transform player)
     {
+        LaunchAlong(target, player.up, Vector3.ProjectOnPlane(target.position - player.position, player.up), player.forward);
+    }
+
+    internal static void LaunchAlong(Transform target, Vector3 up, Vector3 direction, Vector3 fallback)
+    {
         var motion = target.gameObject.AddComponent<FuchuKnockback>();
-        motion.up = player.up;
-        Vector3 direction = Vector3.ProjectOnPlane(target.position - player.position, motion.up);
-        if (direction.sqrMagnitude < 0.01f) direction = player.forward;
+        motion.up = up;
+
+        if (direction.sqrMagnitude < 0.01f) direction = fallback;
         motion.velocity = direction.normalized * 12f + motion.up * 9f;
         motion.spin = new Vector3(220f, 130f, 170f);
     }

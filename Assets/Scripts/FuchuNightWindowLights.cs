@@ -57,7 +57,7 @@ public sealed class FuchuNightWindowLights : MonoBehaviour
         {
             if (filter == null || !filter.gameObject.activeInHierarchy || filter.sharedMesh == null ||
                 filter.gameObject.name == "FuchuNightWindowQuads" || filter.gameObject.name == FuchuStreamedWallSurfaces.OverlayName ||
-                filter.gameObject.name == "Playable Boundary Light Wall" ||
+                filter.gameObject.name == "FuchuCyberPreview" || filter.gameObject.name == "Playable Boundary Light Wall" ||
                 filter.gameObject.name == FuchuTerritoryBuildings.OverlayName || processedFilters.Contains(filter.GetInstanceID())) continue;
             MeshRenderer sourceRenderer = filter.GetComponent<MeshRenderer>();
             if (sourceRenderer == null || !sourceRenderer.enabled) continue;

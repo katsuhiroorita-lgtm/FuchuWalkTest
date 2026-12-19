@@ -465,6 +465,8 @@ public sealed class FuchuWalkController : MonoBehaviour
         Battle.CollectKnockbackOpponents(strike, direction, ToughnessLevel);
         foreach (var spawner in FindObjectsByType<FuchuResidentSpawner>(FindObjectsSortMode.None))
             spawner.CollectKnockbackResidents(strike, transform);
+        foreach (var traffic in FindObjectsByType<FuchuTrafficSpawner>(FindObjectsSortMode.None))
+            traffic.CollectKnockbackCars(strike, direction);
         Vector3 approach = strike.Approach;
         if (approach != Vector3.zero)
         {

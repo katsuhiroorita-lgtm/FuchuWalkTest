@@ -121,13 +121,15 @@ internal sealed class FuchuOnlineMatch : IDisposable
         }
         foreach (var actor in actors)
         {
-            if (actor.Kind < 3 || !actor.Root.gameObject.activeSelf || actor.KnockbackAt >= 0) continue;
-            strike.AddTarget(actor.Root.position, () =>
+            if (!actor.Root.gameObject.activeSelf || actor.KnockbackAt >= 0) continue;
+            void LaunchActor()
             {
                 actor.KnockbackAt = now;
                 actor.KnockbackOrigin = actor.Root.position;
                 actor.KnockbackDirection = direction;
-            });
+            }
+            if (actor.Kind < 3) strike.AddVehicle(actor.Visual, actor.Size, LaunchActor);
+            else strike.AddTarget(actor.Root.position, LaunchActor);
         }
         Vector3 approach = strike.Approach;
         if (approach != Vector3.zero) CorrectPosition(slot, origin + approach);
@@ -311,7 +313,13 @@ internal sealed class FuchuOnlineMatch : IDisposable
             network.CustomMessagingManager.UnregisterNamedMessageHandler(WorldMessage);
         foreach (var bot in bots) if (bot != null) UnityEngine.Object.Destroy(bot.gameObject);
         foreach (var projection in projections.Values) if (projection.Root != null) UnityEngine.Object.Destroy(projection.Root.gameObject);
-        foreach (var actor in actors) if (actor.Root != null) actor.Root.gameObject.SetActive(actor.WasActive);
+        foreach (var actor in actors)
+        {
+            if (actor.Root == null) continue;
+            if (actor.Kind < 3 && actor.KnockbackAt >= 0) actor.Root.position = actor.KnockbackOrigin;
+            actor.KnockbackAt = -1;
+            actor.Root.gameObject.SetActive(actor.WasActive);
+        }
         foreach (var source in sources) if (source != null) source.enabled = false;
     }
 }
