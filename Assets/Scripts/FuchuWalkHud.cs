@@ -132,6 +132,7 @@ public sealed class FuchuWalkHud : MonoBehaviour
         {
             minimap ??= new FuchuMinimap(player);
             minimap.Draw(player, Landmarks);
+            player.GetComponent<FuchuAidView>()?.DrawSlot();
             DrawPlayerStatus();
             DrawBattleStandings(new Rect(Screen.width - 346f, Screen.height - 231f, 330f, 215f));
             if (player.IsOnlineExploration) DrawOnlineCountdown();

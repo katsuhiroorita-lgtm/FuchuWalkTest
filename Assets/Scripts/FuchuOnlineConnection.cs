@@ -13,7 +13,8 @@ using UnityEngine;
 /// <summary>Explicit opt-in Relay session and NGO pose synchronization. No cloud requests in Awake/Start.</summary>
 public sealed class FuchuOnlineConnection : MonoBehaviour
 {
-    public const int ProtocolVersion = 10;
+    public const int ProtocolVersion = 11;
+    private const string AidMessage = "Fuchu.Match.Aid.v11";
     private const string KnockbackMessage = "Fuchu.Match.Knockback.v8";
     private const string AnimationMessage = "Fuchu.Visual.Animation.v1";
     private const string PoseMessage = "Fuchu.Preview.Pose.v6";
@@ -212,6 +213,7 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
         network.CustomMessagingManager.RegisterNamedMessageHandler(AnimationMessage, ReceiveAnimation);
         network.CustomMessagingManager.RegisterNamedMessageHandler(SnapshotMessage, ReceiveSnapshot);
         network.CustomMessagingManager.RegisterNamedMessageHandler(RoundMessage, ReceiveRoundAction);
+        network.CustomMessagingManager.RegisterNamedMessageHandler(AidMessage, ReceiveAid);
         network.CustomMessagingManager.RegisterNamedMessageHandler(KnockbackMessage, ReceiveKnockback);
         territorySync.Register();
         Markers.Register();
@@ -506,6 +508,7 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
                 network.CustomMessagingManager.UnregisterNamedMessageHandler(AnimationMessage);
                 network.CustomMessagingManager.UnregisterNamedMessageHandler(SnapshotMessage);
                 network.CustomMessagingManager.UnregisterNamedMessageHandler(RoundMessage);
+                network.CustomMessagingManager.UnregisterNamedMessageHandler(AidMessage);
                 network.CustomMessagingManager.UnregisterNamedMessageHandler(KnockbackMessage);
             }
             network.Shutdown();
@@ -535,6 +538,56 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
     {
         FuchuDiagnostics.Record("local-reset-request", "epoch="+localResetEpoch+" position="+(player!=null?player.transform.localPosition.ToString("F3"):"server"));
         localResetEpoch++;
+    }
+
+    internal void RequestAid(AidKind held, byte visible)
+    {
+        if (!MatchPlaying) return;
+        if (network.IsServer) ActivateAid(network.LocalClientId, held, visible);
+        else using (var writer = new FastBufferWriter(10, Allocator.Temp))
+        {
+            writer.WriteValueSafe(MatchStartAt);
+            writer.WriteValueSafe((byte)held);
+            writer.WriteValueSafe(visible);
+            network.CustomMessagingManager.SendNamedMessage(AidMessage, NetworkManager.ServerClientId, writer, NetworkDelivery.ReliableSequenced);
+        }
+    }
+
+    private void ReceiveAid(ulong sender, FastBufferReader reader)
+    {
+        if (!MatchPlaying) return;
+        int bytes = reader.Length - reader.Position;
+        if (!network.IsServer)
+        {
+            if (sender != NetworkManager.ServerClientId || bytes != 8) return;
+            reader.ReadValueSafe(out double round);
+            if (round == MatchStartAt) player.GetComponent<FuchuAidView>().Warn();
+            return;
+        }
+        if (bytes != 10) return;
+        reader.ReadValueSafe(out double start);
+        reader.ReadValueSafe(out byte kind);
+        reader.ReadValueSafe(out byte mask);
+        if (start == MatchStartAt) ActivateAid(sender, (AidKind)kind, mask);
+    }
+
+    private void ActivateAid(ulong sender, AidKind kind, byte mask)
+    {
+        if (!poses.TryGetValue(sender, out var pose)) return;
+        var state = territorySync.State;
+        var owner = state.Players[pose.Slot];
+        if (kind == AidKind.None || owner.Aid.Held != kind) return;
+        if (owner.Aid.Use(ref owner.Stamina, owner.MaxStamina, pose.Slot, mask, state.Aids))
+        {
+            if (sender == network.LocalClientId) player.ApplyOnlineGrowth(owner);
+            return;
+        }
+        if (sender == network.LocalClientId) player.GetComponent<FuchuAidView>().Warn();
+        else using (var reply = new FastBufferWriter(8, Allocator.Temp))
+        {
+            reply.WriteValueSafe(MatchStartAt);
+            network.CustomMessagingManager.SendNamedMessage(AidMessage, sender, reply, NetworkDelivery.ReliableSequenced);
+        }
     }
 
     internal void RequestKnockback()
@@ -706,6 +759,17 @@ public sealed class FuchuOnlineConnection : MonoBehaviour
     {
         double now = Time.realtimeSinceStartupAsDouble;
         double elapsed = now - pose.LastRecord;
+        var actor = territorySync.State.Players[pose.Slot];
+        if (actor.Aid.Effect == AidKind.Freeze && actor.HasPosition &&
+            Vector3.ProjectOnPlane(position-actor.Position, Vector3.up).sqrMagnitude > .0001f)
+        {
+            actor.CorrectionPosition = actor.Position;
+            actor.CorrectionPreservesTrail = true;
+            actor.CorrectionVersion++;
+            actor.AcknowledgedPose = pose.Sequence;
+            pose.LastPosition = actor.Position;
+            return false;
+        }
         Vector3 delta = position - pose.LastPosition;
         delta.y = 0f;
         // A bounded distance budget absorbs arrival jitter without granting unlimited warp distance.

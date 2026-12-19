@@ -11,8 +11,8 @@ using UnityEngine.SceneManagement;
 public sealed class FuchuWalkController : MonoBehaviour
 {
     private const double RunDurationSeconds = FuchuOnlineTerritoryState.MatchSeconds;
-    internal static double RegenerateStamina(double current, double maximum) =>
-        System.Math.Min(maximum, current + 5.0 * Time.deltaTime);
+    internal static double RegenerateStamina(double current, double maximum, AidKind effect = AidKind.None) =>
+        System.Math.Min(maximum, current + (effect == AidKind.Recovery ? 1000.0 : 5.0) * Time.deltaTime);
 
     internal const double BaseStamina = 1000.0;
     internal const float SprintStaminaPerSecond = 20f;
@@ -128,7 +128,9 @@ public sealed class FuchuWalkController : MonoBehaviour
     public double MaxStamina => BaseStamina + StaminaCapacityPoints;
     public double BuildingPoints => IsOnlineExploration ? Online.LocalGrowth?.BuildingPoints ?? 0.0 : territory != null ? territory.BuildingPoints : 0.0;
     public double MovementPoints => IsOnlineExploration ? Online.LocalGrowth?.MovementPoints ?? 0.0 : territory != null ? territory.MovementPoints : 0.0;
-    public int SpeedLevel => 1 + (int)System.Math.Min(MaximumSprintBonus, System.Math.Floor(MovementPoints / PointsPerSprintBonus));
+    internal FuchuAid LocalAid => IsOnlineExploration ? Online.LocalGrowth?.Aid : Battle?.Aids[0];
+    private AidKind Effect => LocalAid?.Effect ?? AidKind.None;
+    public int SpeedLevel => Effect == AidKind.Boost ? 1 + (int)MaximumSprintBonus : Effect == AidKind.Slow ? 1 : 1 + (int)System.Math.Min(MaximumSprintBonus, System.Math.Floor(MovementPoints / PointsPerSprintBonus));
     public double ToughnessPoints => IsOnlineExploration ? Online.LocalGrowth?.ToughnessPoints ?? 0.0 : territory != null ? territory.ToughnessPoints : 0.0;
     internal FuchuOnlineConnection Online { get; private set; }
     internal bool IsOnlineExploration => Online != null && Online.Exploring;
@@ -136,7 +138,7 @@ public sealed class FuchuWalkController : MonoBehaviour
     private readonly List<(GameObject Object, bool Active)> offlineObjects = new List<(GameObject, bool)>();
     internal FuchuBattleMatch Battle { get; private set; }
     internal FuchuBuildingEffects BuildingEffects { get; private set; }
-    public int ToughnessLevel => ToughnessLevelFor(ToughnessPoints);
+    public int ToughnessLevel => Effect == AidKind.Barrier ? 6 : ToughnessLevelFor(ToughnessPoints);
     internal static int ToughnessLevelFor(double points) => 1 + (int)System.Math.Min(5.0, System.Math.Floor(points / 500.0));
     internal FuchuStaminaItems RecoveryItems { get; private set; }
     internal float WalkingSpeed => walkSpeed;
@@ -183,6 +185,7 @@ public sealed class FuchuWalkController : MonoBehaviour
         recoveryItems.transform.SetParent(transform.parent, false);
         RecoveryItems = recoveryItems.AddComponent<FuchuStaminaItems>();
         RecoveryItems.Initialize(this, characterController);
+        gameObject.AddComponent<FuchuAidView>().Initialize(this);
         UpdateCamera();
         Online = gameObject.AddComponent<FuchuOnlineConnection>();
         Online.Initialize(this, playerRenderer);
@@ -214,6 +217,7 @@ public sealed class FuchuWalkController : MonoBehaviour
         onlineStartingRotation = transform.localRotation;
         offlineBehaviours.Clear();
         offlineObjects.Clear();
+        foreach (var aid in Battle.Aids) aid.Clear();
         Disable(territory);
         foreach (FuchuTrafficSpawner traffic in FindObjectsByType<FuchuTrafficSpawner>(FindObjectsSortMode.None)) Disable(traffic);
         foreach (FuchuResidentSpawner resident in FindObjectsByType<FuchuResidentSpawner>(FindObjectsSortMode.None)) Disable(resident);
@@ -343,7 +347,11 @@ public sealed class FuchuWalkController : MonoBehaviour
         }
 
         SyncOwnedGrowth();
-        if (!IsOnlineExploration) Stamina = RegenerateStamina(Stamina, MaxStamina);
+        if (!IsOnlineExploration)
+        {
+            foreach (var aid in Battle.Aids) aid.Tick(Time.deltaTime);
+            Stamina = RegenerateStamina(Stamina, MaxStamina, Effect);
+        }
         if (IsOnlineExploration && Online.Countdown > 0)
         { OnlineSprintRequested = false; return; }
         Keyboard keyboard = Keyboard.current;
@@ -367,7 +375,8 @@ public sealed class FuchuWalkController : MonoBehaviour
         if (IsOnlineExploration && !Online.MatchPlaying)
         { OnlineSprintRequested = false; return; }
 
-        if (!MenuOpen && keyboard.f5Key.wasPressedThisFrame)
+        if (!MenuOpen && keyboard.fKey.wasPressedThisFrame) UseAid();
+        if (!MenuOpen && Effect != AidKind.Freeze && keyboard.f5Key.wasPressedThisFrame)
         {
             ReturnToStartingPosition();
             return;
@@ -395,7 +404,9 @@ public sealed class FuchuWalkController : MonoBehaviour
         if (!MenuOpen && keyboard.aKey.isPressed) input.x -= 1f;
         input = Vector2.ClampMagnitude(input, 1f);
 
-        OnlineSprintRequested = input != Vector2.zero && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
+        var effect = Effect;
+        if (effect == AidKind.Freeze) input = Vector2.zero;
+        OnlineSprintRequested = effect != AidKind.Slow && effect != AidKind.Boost && input != Vector2.zero && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
         bool sprinting = OnlineSprintRequested && Stamina >= SprintStaminaPerSecond * Time.deltaTime && Stamina > 0;
         OnlineSprintRequested = sprinting;
         if (sprinting)
@@ -409,13 +420,14 @@ public sealed class FuchuWalkController : MonoBehaviour
         }
         float speed = sprinting ? sprintSpeed + sprintBonus : walkSpeed;
         if (IsOnlineExploration ? Online.LocalSlowed : Time.time < slowedUntil) speed *= 0.5f;
+        if (LocalAid != null) speed = LocalAid.Speed(speed,walkSpeed,sprintSpeed);
         Vector3 horizontalMove = (transform.right * input.x + transform.forward * input.y) * speed;
 
         bool jumped = false;
         if (characterController.isGrounded)
         {
             verticalSpeed = -2f;
-            if (!MenuOpen && keyboard.spaceKey.wasPressedThisFrame)
+            if (!MenuOpen && effect != AidKind.Freeze && keyboard.spaceKey.wasPressedThisFrame)
             {
                 verticalSpeed = Mathf.Sqrt(jumpHeight * -2f * gravity);
                 jumped = true;
@@ -430,7 +442,7 @@ public sealed class FuchuWalkController : MonoBehaviour
         Vector3 velocity = horizontalMove + Vector3.up * verticalSpeed;
         characterController.Move(velocity * Time.deltaTime);
 
-        VisualSprinting = sprinting;
+        VisualSprinting = sprinting || (effect == AidKind.Boost && input != Vector2.zero);
         float groundSpeed = Vector3.ProjectOnPlane(characterController.velocity, transform.up).magnitude;
         if (!IsOnlineExploration && groundSpeed > 0.05f) territory.RecordGroundStep(transform.position);
         if (attackClick && input != Vector2.zero && groundSpeed > 0.05f && Stamina >= FuchuKnockback.StaminaCost)
@@ -445,7 +457,7 @@ public sealed class FuchuWalkController : MonoBehaviour
             if (IsOnlineExploration) unsentOnlineStaminaCost += spent;
         }
         SyncOwnedGrowth();
-        if (recorderVisual != null) recorderVisual.Animate(groundSpeed, sprinting, jumped, characterController.isGrounded);
+        if (recorderVisual != null) recorderVisual.Animate(groundSpeed, VisualSprinting, jumped, characterController.isGrounded);
         if (recorderVisual == null && characterController.isGrounded && groundSpeed > 0.05f)
         {
             stepPhase = Mathf.Repeat(stepPhase + groundSpeed * Time.deltaTime * 3f, Mathf.PI * 2f);
@@ -455,6 +467,45 @@ public sealed class FuchuWalkController : MonoBehaviour
         {
             stepPhase = 0f;
             playerMesh.transform.localPosition = Vector3.up * playerFootHeight;
+        }
+    }
+
+    private void UseAid()
+    {
+        var aid = LocalAid;
+        if (aid == null || aid.Held == AidKind.None) return;
+        if (Stamina < FuchuAid.Cost(MaxStamina))
+        {
+            GetComponent<FuchuAidView>().Warn();
+            return;
+        }
+        int self = IsOnlineExploration ? Online.LocalSlot : 0;
+        byte mask = 0;
+        if (aid.Held == AidKind.Freeze)
+        {
+            var cam = cameraTransform != null ? cameraTransform.GetComponent<Camera>() : Camera.main;
+            if (cam == null) return;
+            for (int i=0;i<FuchuBattleMatch.PlayerCount;i++)
+            {
+                if (i == self) continue;
+                Transform other = IsOnlineExploration ? Online.MapCharacter(i) : Battle.Players[i].Character;
+                if (other == null || !other.gameObject.activeInHierarchy) continue;
+                var point = other.position + other.up;
+                var screen = cam.WorldToViewportPoint(point);
+                if (screen.z < cam.nearClipPlane || screen.z > cam.farClipPlane ||
+                    screen.x < 0 || screen.x > 1 || screen.y < 0 || screen.y > 1) continue;
+                bool hidden = false;
+                foreach (var hit in Physics.RaycastAll(cam.transform.position,(point-cam.transform.position).normalized,
+                    Vector3.Distance(point,cam.transform.position), Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    if (!hit.transform.IsChildOf(transform) && !hit.transform.IsChildOf(other)) { hidden=true; break; }
+                if (!hidden) mask |= (byte)(1<<i);
+            }
+        }
+        if (IsOnlineExploration) Online.RequestAid(aid.Held, mask);
+        else
+        {
+            double value = Stamina;
+            if (aid.Use(ref value, MaxStamina, self, mask, Battle.Aids)) Stamina = value;
         }
     }
 
@@ -512,6 +563,7 @@ public sealed class FuchuWalkController : MonoBehaviour
     private void FinishRun()
     {
         RunFinished = true;
+        foreach (var aid in Battle.Aids) aid.Clear();
         MenuOpen = false;
         Battle.Finish();
         SyncOwnedGrowth();

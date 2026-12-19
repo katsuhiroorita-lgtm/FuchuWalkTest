@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>Maintains 180 small, 90 medium, and 30 large recovery cubes on the local roads.</summary>
+/// <summary>Places bottles and memory modules on the same set of clear road locations.</summary>
 [DefaultExecutionOrder(100)]
 public sealed class FuchuStaminaItems : MonoBehaviour
 {
@@ -9,7 +9,9 @@ public sealed class FuchuStaminaItems : MonoBehaviour
     private readonly List<Item> items = new List<Item>();
     private FuchuWalkController player;
     private CharacterController character;
-    private Material material;
+    private readonly FuchuPickupModels models = new FuchuPickupModels();
+    private readonly Vector3[] previousNpc = new Vector3[FuchuBattleMatch.PlayerCount];
+    private readonly Vector3[] currentNpc = new Vector3[FuchuBattleMatch.PlayerCount];
     private Vector3 previousCenter;
     private bool wasPlaying;
 
@@ -74,27 +76,19 @@ public sealed class FuchuStaminaItems : MonoBehaviour
             locations.Add(point);
         }
 
-        material = new Material(Resources.Load<Shader>("FuchuTerritoryColor"));
-        material.color = new Color(0.12f, 0.95f, 0.24f);
-        material.renderQueue = 2000;
-        material.SetFloat("_ZWrite", 1f);
-        material.SetFloat("_Shade", 1f);
-        for (int i = 0; i < 300; i++)
+        for (int i = 0; i < FuchuAid.Total; i++)
         {
-            double fraction = i < 180 ? 0.1 : i < 270 ? 0.5 : 1.0;
-            float size = i < 180 ? 0.45f : i < 270 ? 0.8f : 1.2f;
-            var item = new Item { Fraction = fraction, Size = size };
+            double fraction = FuchuAid.Fraction(i);
+            float size = FuchuAid.Size(i);
+            var item = new Item { Kind = FuchuAid.Kind(i), Fraction = fraction, Size = size };
             if (!TryFindLocation(item, out Vector3 point))
             {
-                Debug.LogError($"スタミナ回復アイテムの配置場所が不足しています（{items.Count}/300）。", this);
+                Debug.LogError($"アイテムの配置場所が不足しています（{items.Count}/{FuchuAid.Total}）。", this);
                 break;
             }
-            GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            cube.name = $"Stamina {fraction:P0}";
-            cube.transform.SetParent(transform, false);
-            cube.transform.localScale = Vector3.one * size;
-            cube.GetComponent<Renderer>().sharedMaterial = material;
-            item.Collider = cube.GetComponent<BoxCollider>();
+            GameObject cube = models.Create(i, transform);
+            item.Collider = cube.AddComponent<BoxCollider>();
+            item.Collider.size = Vector3.one;
             item.Collider.isTrigger = true;
             cube.transform.position = point + transform.up * (size * 0.5f + 0.15f);
             items.Add(item);
@@ -150,7 +144,7 @@ public sealed class FuchuStaminaItems : MonoBehaviour
         index = -1;
         groundPosition = default;
         float nearest = radius * radius;
-        for (int i = 0; i < items.Count; i++)
+        for (int i = 0; i < items.Count && i < FuchuAid.BottleCount; i++)
         {
             if (!TryGetItemPosition(i, out Vector3 point)) continue;
             float distance = (point - position).sqrMagnitude;
@@ -167,7 +161,7 @@ public sealed class FuchuStaminaItems : MonoBehaviour
         groundPosition = default;
         if (index < 0 || index >= items.Count) return false;
         Item item = items[index];
-        if (item.Collider == null || !item.Collider.enabled) return false;
+        if (item.Kind != AidKind.None || item.Collider == null || !item.Collider.enabled) return false;
         groundPosition = item.Collider.transform.position - transform.up * (item.Size * 0.5f + 0.15f);
         return true;
     }
@@ -195,6 +189,11 @@ public sealed class FuchuStaminaItems : MonoBehaviour
         // Ignore teleports (F5/car collisions), while checking the whole movement segment during sprinting.
         if (!wasPlaying || (center - previousCenter).sqrMagnitude > 100f) previousCenter = center;
         Vector3 movement = center - previousCenter;
+        for (int slot=1;slot<currentNpc.Length;slot++)
+        {
+            var npc=player.Battle.Players[slot].Character;
+            if (npc != null) currentNpc[slot]=npc.position+transform.up*.9f;
+        }
         foreach (Item item in items)
         {
             if (!item.Collider.enabled)
@@ -212,22 +211,43 @@ public sealed class FuchuStaminaItems : MonoBehaviour
             bool touched = contact.Contains(center) || contact.Contains(previousCenter);
             if (!touched && movement.sqrMagnitude > 0f)
                 touched = contact.IntersectRay(new Ray(previousCenter, movement.normalized), out float distance) && distance <= movement.magnitude;
-            if (!touched) continue;
-            player.RecoverStamina(item.Fraction);
+            if (item.Kind != AidKind.None)
+            {
+                bool collected = touched && player.LocalAid.Collect(item.Kind);
+                for (int slot=1; !collected && slot<previousNpc.Length; slot++)
+                {
+                    var npc = player.Battle.Players[slot];
+                    if (npc.Character == null || npc.Aid.Held != AidKind.None) continue;
+                    Vector3 current = currentNpc[slot];
+                    Vector3 travel = current - previousNpc[slot];
+                    bool hit = contact.Contains(current);
+                    if (!hit && wasPlaying && travel.sqrMagnitude > .00001f && travel.sqrMagnitude < 100)
+                        hit = contact.IntersectRay(new Ray(previousNpc[slot],travel.normalized),out float length) && length <= travel.magnitude;
+                    if (hit) collected = npc.Aid.Collect(item.Kind);
+                }
+                if (!collected) continue;
+            }
+            else
+            {
+                if (!touched) continue;
+                player.RecoverStamina(item.Fraction);
+            }
             item.Collider.enabled = false;
             item.Collider.GetComponent<Renderer>().enabled = false;
         }
+        currentNpc.CopyTo(previousNpc,0);
         previousCenter = center;
         wasPlaying = true;
     }
 
     private void OnDestroy()
     {
-        if (material != null) Destroy(material);
+        models.Dispose();
     }
 
     private sealed class Item
     {
+        public AidKind Kind;
         public double Fraction;
         public float Size;
         public BoxCollider Collider;

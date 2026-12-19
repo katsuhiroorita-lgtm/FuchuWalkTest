@@ -339,7 +339,7 @@ public sealed class FuchuBattleNpc : MonoBehaviour
             for (int i = 0; i < onlineState.Items.Count; i++)
             {
                 var item = onlineState.Items[i];
-                if (!item.Active) continue;
+                if (!item.Active || item.Kind != AidKind.None) continue;
                 Vector3 world = transform.parent.TransformPoint(item.Position);
                 float distance = (world - transform.position).sqrMagnitude;
                 if (distance >= best || !CanReachItem(world)) continue;
@@ -391,7 +391,8 @@ public sealed class FuchuBattleNpc : MonoBehaviour
     }
 
     private float knockbackUntil;
-    internal int ToughnessLevel => FuchuWalkController.ToughnessLevelFor(onlineState != null
+    private FuchuAid Aid => onlineState != null ? OnlineOwner.Aid : participant.Aid;
+    internal int ToughnessLevel => Aid.Effect == AidKind.Barrier ? 6 : FuchuWalkController.ToughnessLevelFor(onlineState != null
         ? OnlineOwner.ToughnessPoints : participant.ToughnessPoints);
 
     internal void Knockback(Vector3 worldDirection)
@@ -400,6 +401,26 @@ public sealed class FuchuBattleNpc : MonoBehaviour
         knockbackUntil = Time.time + 0.2f;
         ClearTrail();
         if (onlineState != null) OnlineOwner.Position = transform.localPosition;
+    }
+
+    private void UseAid()
+    {
+        if (!Aid.AutoReady || stamina < FuchuAid.Cost(MaxStamina)) return;
+        int mask = 0;
+        if (Aid.Held == AidKind.Freeze)
+        {
+            for (int i = 0; i < FuchuBattleMatch.PlayerCount; i++)
+            {
+                if (i == participant.Id) continue;
+                if (onlineState != null && !onlineState.Players[i].HasPosition) continue;
+                var position = onlineState != null ? transform.parent.TransformPoint(onlineState.Players[i].Position) :
+                    player.Battle.Players[i].Character.position;
+                if (FuchuAid.InNpcView(transform, position)) mask |= 1<<i;
+            }
+            if (mask == 0) return;
+        }
+        if (Aid.Use(ref stamina, MaxStamina, participant.Id, mask, onlineState != null ? onlineState.Aids : player.Battle.Aids)
+            && onlineState != null) OnlineOwner.Stamina = stamina;
     }
 
     private void Update()
@@ -425,9 +446,9 @@ public sealed class FuchuBattleNpc : MonoBehaviour
                 ClearTrail();
             }
         }
-        if (Time.time < knockbackUntil) return;
-        if (planning) return;
-        stamina = onlineState == null ? FuchuWalkController.RegenerateStamina(stamina, MaxStamina) : Math.Min(stamina, MaxStamina);
+        stamina = onlineState == null ? FuchuWalkController.RegenerateStamina(stamina, MaxStamina, Aid.Effect) : Math.Min(stamina, MaxStamina);
+        UseAid();
+        if (Time.time < knockbackUntil || planning || Aid.Effect == AidKind.Freeze) return;
         sprintBonus = Mathf.Min(sprintBonus, SpeedLevel - 1);
         UpdateItemTarget();
         RecordTrail();
@@ -445,11 +466,12 @@ public sealed class FuchuBattleNpc : MonoBehaviour
                 : graph[route[target]].Center + Vector3.up * 0.03f;
             Vector3 direction = destination - transform.localPosition;
             float distance = direction.magnitude;
-            bool sprinting = stamina > 0.00001;
+            bool sprinting = Aid.Effect != AidKind.Slow && Aid.Effect != AidKind.Boost && stamina > 0.00001;
             float slice = sprinting ? Mathf.Min(remainingTime, (float)(stamina / FuchuWalkController.SprintStaminaPerSecond)) : remainingTime;
             if (!sprinting) sprintBonus = 0f;
             float speed = sprinting ? BaseSprintSpeed + sprintBonus : WalkSpeed;
             if (onlineState != null && ServerTime < OnlineOwner.SlowUntil) speed *= 0.5f;
+            speed = Aid.Speed(speed, WalkSpeed, BaseSprintSpeed);
             float step = Mathf.Min(distance, Mathf.Min(0.25f, speed * slice));
             if (distance > 0.0001f)
             {

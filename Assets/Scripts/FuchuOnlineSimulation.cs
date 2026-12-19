@@ -59,7 +59,7 @@ internal sealed class FuchuOnlineSimulation
                 if (Graph[i].Neighbors.Count == 0 || new Vector2(point.x - center.x, point.z - center.z).sqrMagnitude > 990f * 990f) continue;
                 if (cells.Add((Mathf.FloorToInt(point.x / 3f), Mathf.FloorToInt(point.z / 3f)))) RecoveryLocations.Add(point);
             }
-        if (RecoveryLocations.Count < 300) throw new InvalidOperationException("回復アイテムの道路配置候補が不足しています。");
+        if (RecoveryLocations.Count < FuchuAid.Total) throw new InvalidOperationException("回復アイテムの道路配置候補が不足しています。");
     }
     internal FuchuBattleNpc CreateNpc(int slot, Color color, FuchuOnlineTerritoryState state, List<Vector3> starts)
     {

@@ -40,8 +40,8 @@ internal sealed class FuchuOnlineTerritorySync : IDisposable
     private float nextTrail;
     private float nextGameplay;
     private float nextRespawn;
-    private readonly uint[] sentItemVersions = new uint[300];
-    private readonly List<int> changedItems = new List<int>(300);
+    private readonly uint[] sentItemVersions = new uint[FuchuAid.Total];
+    private readonly List<int> changedItems = new List<int>(FuchuAid.Total);
     private readonly List<Vector3> roadLocations;
     private readonly FuchuOnlineTerritoryState.Participant[] receivedGrowth = new FuchuOnlineTerritoryState.Participant[5];
     internal bool Ready { get; private set; }
@@ -255,7 +255,7 @@ internal sealed class FuchuOnlineTerritorySync : IDisposable
     {
         if (!Ready || network.IsServer || sender != NetworkManager.ServerClientId) return;
         int length = reader.Length - reader.Position;
-        if (length < 382 || length > 7000) { Ready = false; nextRequest = 0; return; }
+        if (length < 382 || length > 16384) { Ready = false; nextRequest = 0; return; }
         var bytes = new byte[length]; reader.ReadBytesSafe(ref bytes, length);
         try
         {
@@ -270,7 +270,7 @@ internal sealed class FuchuOnlineTerritorySync : IDisposable
                 for (int i = 0; i < 5; i++)
                     FuchuOnlineTerritoryState.ReadGrowth(binary, receivedGrowth[i]);
                 int count = binary.ReadInt32();
-                if (count < 0 || count > 300) throw new InvalidDataException("Invalid item delta count");
+                if (count < 0 || count > FuchuAid.Total) throw new InvalidDataException("Invalid item delta count");
                 var changes = new List<(int Id, FuchuOnlineTerritoryState.RecoveryItem Item)>(count);
                 var seen = new HashSet<int>();
                 for (int i = 0; i < count; i++)
@@ -290,6 +290,7 @@ internal sealed class FuchuOnlineTerritorySync : IDisposable
                     target.BuildingPoints = source.BuildingPoints; target.MovementPoints = source.MovementPoints;
                     target.CorrectionPreservesTrail = source.CorrectionPreservesTrail;
                     target.ToughnessPoints = source.ToughnessPoints; target.StaminaCapacityPoints = source.StaminaCapacityPoints;
+                    target.Aid.CopyFrom(source.Aid);
                     target.Stamina = source.Stamina; target.SprintBonus = source.SprintBonus; target.AcknowledgedPose = source.AcknowledgedPose;
                     target.SlowUntil = source.SlowUntil; target.CorrectionVersion = source.CorrectionVersion; target.CorrectionPosition = source.CorrectionPosition;
                 }

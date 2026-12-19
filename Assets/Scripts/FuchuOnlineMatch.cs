@@ -161,6 +161,8 @@ internal sealed class FuchuOnlineMatch : IDisposable
     }
     internal void Tick()
     {
+        if (sync.State.Playing)
+            foreach (var aid in sync.State.Aids) aid.Tick(Time.deltaTime);
         if (!network.IsServer)
         {
             float blend = 1f - Mathf.Exp(-18f * Time.unscaledDeltaTime);
@@ -194,7 +196,7 @@ internal sealed class FuchuOnlineMatch : IDisposable
         {
             foreach (var participant in sync.State.Players)
                 if (participant.Active)
-                    participant.Stamina = FuchuWalkController.RegenerateStamina(participant.Stamina, participant.MaxStamina);
+                    participant.Stamina = FuchuWalkController.RegenerateStamina(participant.Stamina, participant.MaxStamina, participant.Aid.Effect);
             foreach (var actor in actors)
             {
                 if (actor.KnockbackAt < 0 || !actor.Root.gameObject.activeSelf) continue;

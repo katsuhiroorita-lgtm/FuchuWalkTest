@@ -22,6 +22,7 @@ internal sealed class FuchuOnlineTerritoryState
         internal uint TrailGeneration;
         internal int ClaimOrder;
         internal double BuildingPoints, MovementPoints, ToughnessPoints, StaminaCapacityPoints;
+        internal readonly FuchuAid Aid = new FuchuAid();
         internal double Stamina = FuchuWalkController.BaseStamina;
         internal float SprintBonus;
         internal uint AcknowledgedPose;
@@ -33,7 +34,7 @@ internal sealed class FuchuOnlineTerritoryState
         internal double SlowUntil;
         internal double MaxStamina => FuchuWalkController.BaseStamina + StaminaCapacityPoints;
         internal int SpeedLevel => 1 + (int)Math.Min(30.0, Math.Floor(MovementPoints / FuchuWalkController.PointsPerSprintBonus));
-        internal int ToughnessLevel => FuchuWalkController.ToughnessLevelFor(ToughnessPoints);
+        internal int ToughnessLevel => Aid.Effect == AidKind.Barrier ? 6 : FuchuWalkController.ToughnessLevelFor(ToughnessPoints);
     }
     internal struct TrailEvent
     {
@@ -47,10 +48,11 @@ internal sealed class FuchuOnlineTerritoryState
         internal Vector3 Position;
         internal bool Active;
         internal uint Version;
+        internal AidKind Kind;
         internal double Fraction;
         internal float Size;
     }
-    internal readonly List<RecoveryItem> Items = new List<RecoveryItem>(300);
+    internal readonly List<RecoveryItem> Items = new List<RecoveryItem>(FuchuAid.Total);
     internal uint GameplaySequence;
     internal bool MatchStarted, MatchFinished;
     internal double MatchStartAt;
@@ -69,6 +71,7 @@ internal sealed class FuchuOnlineTerritoryState
         MatchStarted = true;
         if (serverTime < MatchDeadline) return;
         MatchFinished = true;
+        foreach (var aid in Aids) aid.Clear();
         for (int i = 0; i < PlayerCount; i++) ClearTrail(i,"match-finished");
         Revision++;
     }
@@ -89,6 +92,7 @@ internal sealed class FuchuOnlineTerritoryState
 
     private List<Vector3> recoveryLocations;
     private System.Random recoveryRandom;
+    internal readonly FuchuAid[] Aids = new FuchuAid[PlayerCount];
     internal readonly Participant[] Players = new Participant[PlayerCount];
     internal readonly List<TrailEvent> TrailEvents = new List<TrailEvent>();
     internal readonly FuchuOnlineBuildingCatalog Catalog;
@@ -101,7 +105,7 @@ internal sealed class FuchuOnlineTerritoryState
     {
         Catalog = catalog; Center = center; Seed = seed;
         Owners = new byte[catalog.Entries.Count];
-        for (int i = 0; i < Players.Length; i++) Players[i] = new Participant();
+        for (int i = 0; i < Players.Length; i++) { Players[i] = new Participant(); Aids[i] = Players[i].Aid; }
         for (int i = 0; i < Owners.Length; i++) Owners[i] = 255;
     }
 
@@ -111,6 +115,7 @@ internal sealed class FuchuOnlineTerritoryState
     internal void Bind(int slot, ulong peer, bool npc = false)
     {
         Participant p = Players[slot];
+        p.Aid.Clear();
         p.Active = true; p.IsNpc = npc; p.Peer = peer; p.ClaimOrder = 0;
         p.CorrectionVersion = 0; p.CorrectionPreservesTrail = false; p.SlowUntil = 0;
         p.Stamina = FuchuWalkController.BaseStamina; p.SprintBonus = 0f; p.AcknowledgedPose = 0; p.HasPosition = false;
@@ -121,6 +126,7 @@ internal sealed class FuchuOnlineTerritoryState
     }
     internal void Release(int slot)
     {
+        Players[slot].Aid.Clear();
         Players[slot].Active = false;
         Players[slot].Shape.ReplaceFromAuthority(new Paths64());
         ClearTrail(slot,"player-release");
@@ -239,9 +245,9 @@ internal sealed class FuchuOnlineTerritoryState
         recoveryLocations = locations;
         recoveryRandom = new System.Random(unchecked((int)Seed));
         Items.Clear();
-        for (int i = 0; i < 300; i++)
+        for (int i = 0; i < FuchuAid.Total; i++)
         {
-            var item = new RecoveryItem { Fraction = i < 180 ? 0.1 : i < 270 ? 0.5 : 1.0, Size = i < 180 ? 0.45f : i < 270 ? 0.8f : 1.2f };
+            var item = new RecoveryItem { Kind = FuchuAid.Kind(i), Fraction = FuchuAid.Fraction(i), Size = FuchuAid.Size(i) };
             Items.Add(item);
             Respawn(item);
         }
@@ -279,7 +285,7 @@ internal sealed class FuchuOnlineTerritoryState
         Vector3 horizontal = new Vector3(movement.x, 0f, movement.z);
         double time = Math.Min(2.0, Math.Max(0.0, elapsed));
         time = Math.Min(time, horizontal.magnitude / Math.Max(0.1, (baseSprintSpeed + p.SprintBonus) * speedMultiplier));
-        bool running = Playing && !reset && sprint && horizontal.magnitude > 0.01f && p.Stamina > 0.0;
+        bool running = p.Aid.Effect != AidKind.Boost && p.Aid.Effect != AidKind.Slow && p.Aid.Effect != AidKind.Freeze && Playing && !reset && sprint && horizontal.magnitude > 0.01f && p.Stamina > 0.0;
         if (running)
         {
             p.SprintBonus = Mathf.MoveTowards(p.SprintBonus, p.SpeedLevel - 1, (float)time * FuchuWalkController.SprintBonusPerSecond);
@@ -299,7 +305,7 @@ internal sealed class FuchuOnlineTerritoryState
             bool touched = bounds.Contains(from) || bounds.Contains(to);
             if (!touched && contactMovement.sqrMagnitude > 0.000001f)
                 touched = bounds.IntersectRay(new Ray(from, contactMovement.normalized), out float distance) && distance <= contactMovement.magnitude;
-            if (!touched) continue;
+            if (!touched || (item.Kind != AidKind.None && !p.Aid.Collect(item.Kind))) continue;
             item.Active = false; item.Version++;
             p.Stamina = Math.Min(p.MaxStamina, p.Stamina + p.MaxStamina * item.Fraction);
             Respawn(item);
@@ -313,6 +319,7 @@ internal sealed class FuchuOnlineTerritoryState
         writer.Write(p.SlowUntil); writer.Write(p.CorrectionVersion);
         writer.Write(p.CorrectionPosition.x); writer.Write(p.CorrectionPosition.y); writer.Write(p.CorrectionPosition.z);
         writer.Write(p.CorrectionPreservesTrail);
+        p.Aid.Write(writer);
     }
     internal static void ReadGrowth(BinaryReader reader, Participant p)
     {
@@ -322,6 +329,7 @@ internal sealed class FuchuOnlineTerritoryState
         p.SlowUntil = ReadPositive(reader); p.CorrectionVersion = reader.ReadUInt32();
         p.CorrectionPosition = ReadPosition(reader);
         p.CorrectionPreservesTrail = reader.ReadBoolean();
+        p.Aid.Read(reader);
         if (p.Stamina > p.MaxStamina || float.IsNaN(p.SprintBonus) || p.SprintBonus < 0 || p.SprintBonus > p.SpeedLevel - 1)
             throw new InvalidDataException("Invalid growth");
     }
@@ -412,11 +420,11 @@ internal sealed class FuchuOnlineTerritoryState
                 if (owner != 255 && (owner >= PlayerCount || !state.Players[owner].Active)) throw new InvalidDataException("Invalid owner");
                 state.Owners[i] = owner;
             }
-            int itemCount = ReadCount(reader, 300);
-            if (itemCount != 300) throw new InvalidDataException("Invalid item count");
+            int itemCount = ReadCount(reader, FuchuAid.Total);
+            if (itemCount != FuchuAid.Total) throw new InvalidDataException("Invalid item count");
             for (int i = 0; i < itemCount; i++)
             {
-                var item = new RecoveryItem { Fraction = i < 180 ? 0.1 : i < 270 ? 0.5 : 1.0, Size = i < 180 ? 0.45f : i < 270 ? 0.8f : 1.2f };
+                var item = new RecoveryItem { Kind = FuchuAid.Kind(i), Fraction = FuchuAid.Fraction(i), Size = FuchuAid.Size(i) };
                 ReadItem(reader, item);
                 state.Items.Add(item);
             }

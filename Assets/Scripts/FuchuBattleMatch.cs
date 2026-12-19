@@ -9,6 +9,7 @@ public sealed class FuchuBattleMatch : MonoBehaviour
     internal const int PlayerCount = 5;
     internal sealed class Participant
     {
+        internal readonly FuchuAid Aid = new FuchuAid();
         internal int Id;
         internal string Name;
         internal string ColorName;
@@ -28,6 +29,7 @@ public sealed class FuchuBattleMatch : MonoBehaviour
     private List<List<int>> onlineRoutes;
     internal FuchuResidentSpawner.TriangleNode[] OnlineGraph => onlineGraph;
     internal List<List<int>> OnlineRoutes => onlineRoutes;
+    internal readonly FuchuAid[] Aids = new FuchuAid[PlayerCount];
     internal IReadOnlyList<Participant> Players => players;
     internal Material[] BuildingMaterials { get; private set; }
     internal int Version { get; private set; }
@@ -66,6 +68,7 @@ public sealed class FuchuBattleMatch : MonoBehaviour
                 ColorName = names[i], Color = colors[i], Territory = territoryObject.AddComponent<FuchuWalkingTerritory>() };
             participant.Territory.Initialize(controller.transform.position, controller.BuildingEffects, colors[i], this, i == 0);
             players.Add(participant);
+            Aids[i] = participant.Aid;
         }
         players[0].Character = controller.transform;
         Tint(localVisual, colors[0]);

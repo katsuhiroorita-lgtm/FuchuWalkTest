@@ -60,7 +60,21 @@ public static class FuchuRematchValidation
             double deadline = (double)Get(state, "MatchDeadline");
             if (deadline <= 0) throw new Exception("Round not scheduled");
             // Advance only the match clock; use the real reset/bind/NPC code below.
+            Call(state, "TickMatch", deadline - 1);
+            var aids = (Array)Get(state, "Aids");
+            var local = aids.GetValue((int)Property(connection, "LocalSlot"));
+            var kind = Enum.Parse(Get(local, "Held").GetType(), "Slow");
+            Call(local, "Collect", kind);
+            Call(connection, "RequestAid", kind, (byte)0);
+            foreach (object aid in aids)
+                if (Get(aid, "Held").ToString() != "None" ||
+                    Get(aid, "Effect").ToString() != (ReferenceEquals(local, aid) ? "None" : "Slow"))
+                    throw new Exception("Host aid activation failed");
+            Call(local, "Collect", kind);
             Call(state, "TickMatch", deadline);
+            foreach (object aid in aids)
+                if (Get(aid, "Held").ToString() != "None" || Get(aid, "Effect").ToString() != "None")
+                    throw new Exception("End of round aid reset failed");
             if (!(bool)Get(state, "MatchFinished")) throw new Exception("Round did not finish");
             Call(connection, "RequestRematch");
             object next = Property(sync, "State");
