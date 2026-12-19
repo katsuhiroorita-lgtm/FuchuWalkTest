@@ -143,14 +143,19 @@ internal sealed class FuchuMinimap : IDisposable
         if(player.FlagMarkers==null||!player.FlagMarkers.TryGet(slot,out Vector3 point))return Vector2.zero;
         Vector3 delta=point-player.transform.localPosition;return new Vector2(delta.x,delta.z).normalized;
     }
-    internal void Draw(FuchuWalkController player)
+    internal void Draw(FuchuWalkController player, FuchuLandmarks landmarks)
     {
         if(Event.current.type!=EventType.Repaint)return;
         float size=Mathf.Clamp(Screen.height*0.24f,120,220);var frame=new Rect(16,16,size,size);
         GUI.DrawTexture(frame,UpdateImage(player));
         caption??=new GUIStyle(GUI.skin.label){fontSize=13,alignment=TextAnchor.MiddleCenter};
-        DrawArrow(frame.center,player.transform.localEulerAngles.y,Color.white,18);
         Vector2 direction=MarkerDirection(player);
+        landmarks.Begin();
+        landmarks.Reserve(frame.center, 20);
+        if(direction.sqrMagnitude>0)
+            landmarks.Reserve(frame.center+new Vector2(direction.x,-direction.y)*(size*0.42f),24);
+        landmarks.Draw(frame,center,Radius,true);
+        DrawArrow(frame.center,player.transform.localEulerAngles.y,Color.white,18);
         if(direction.sqrMagnitude>0)
             DrawArrow(frame.center+new Vector2(direction.x,-direction.y)*(size*0.42f),Mathf.Atan2(direction.x,direction.y)*Mathf.Rad2Deg,new Color(1,0.85f,0.16f),24);
         GUI.Label(new Rect(frame.x,frame.yMax+2,frame.width,20),"北↑　半径50m",caption);

@@ -36,6 +36,8 @@ public sealed class FuchuWalkHud : MonoBehaviour
     private GUIStyle resultTitleStyle;
     private FuchuFieldMap fieldMap;
     private FuchuMinimap minimap;
+    private FuchuLandmarks landmarks;
+    private FuchuLandmarks Landmarks => landmarks ??= new FuchuLandmarks(player.BuildingEffects.PlayableCenter);
 
     internal static bool ShowBuildingIds { get; private set; }
 
@@ -129,7 +131,7 @@ public sealed class FuchuWalkHud : MonoBehaviour
         if (player != null)
         {
             minimap ??= new FuchuMinimap(player);
-            minimap.Draw(player);
+            minimap.Draw(player, Landmarks);
             DrawPlayerStatus();
             DrawBattleStandings(new Rect(Screen.width - 346f, Screen.height - 231f, 330f, 215f));
             if (player.IsOnlineExploration) DrawOnlineCountdown();
@@ -173,6 +175,16 @@ public sealed class FuchuWalkHud : MonoBehaviour
         GUI.DrawTexture(frame, fieldMap.UpdateImage(player));
         GUI.Label(new Rect(frame.x, frame.y - 36f, frame.width, 32f), "フィールドマップ", resultTitleStyle);
         int flagSlot = player.IsOnlineExploration ? player.Online.LocalSlot : 0;
+        Landmarks.Begin();
+        for (int slot = 0; slot < FuchuBattleMatch.PlayerCount; slot++)
+        {
+            var character = MapCharacter(slot, slot == flagSlot);
+            if (character == null) continue;
+            var point = frame.position + Vector2.Scale(fieldMap.Marker(character.localPosition), frame.size);
+            Landmarks.Reserve(point, MapArrowSize(frame, slot == flagSlot));
+        }
+        var center = player.BuildingEffects.PlayableCenter;
+        Landmarks.Draw(frame, new Vector2(center.x,center.z), 1000f, false);
         if (flagSlot >= 0 && player.FlagMarkers != null && player.FlagMarkers.TryGet(flagSlot, out Vector3 flagPosition))
         {
             Vector2 flagPoint = frame.position + Vector2.Scale(fieldMap.Marker(flagPosition), frame.size);
@@ -190,16 +202,21 @@ public sealed class FuchuWalkHud : MonoBehaviour
         GUI.depth = previousDepth;
     }
 
+    private Transform MapCharacter(int slot, bool local) => local ? player.transform :
+        player.IsOnlineExploration ? player.Online.MapCharacter(slot) : player.Battle.Players[slot].Character;
+
+    private static float MapArrowSize(Rect frame, bool local) =>
+        Mathf.Clamp(frame.width * .04f, 28f, 48f) * (local ? 1.4f : 1f);
+
     private void DrawMapArrow(Rect frame, int slot, bool local)
     {
         bool online = player.IsOnlineExploration;
-        Transform character = local ? player.transform :
-            online ? player.Online.MapCharacter(slot) : player.Battle.Players[slot].Character;
+        Transform character = MapCharacter(slot, local);
         if (character == null) return;
         Vector2 marker = fieldMap.Marker(character.localPosition);
         Vector2 point = frame.position + Vector2.Scale(marker, frame.size);
         Color color = online ? FuchuOnlineConnection.DisplayColor(slot) : player.Battle.Players[slot].Color;
-        float size = Mathf.Clamp(frame.width * .04f, 28f, 48f) * (local ? 1.4f : 1f);
+        float size = MapArrowSize(frame, local);
         if (mapArrow == null) mapArrow = CreateMapArrow();
         Matrix4x4 previous = GUI.matrix;
         GUIUtility.RotateAroundPivot(character.localEulerAngles.y, point);
