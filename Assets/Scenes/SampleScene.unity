@@ -1391,7 +1391,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: CesiumForUnity::CesiumForUnity.Cesium3DTileset
   _showCreditsOnScreen: 0
   _tilesetSource: 1
-  _url: "C:/Users/katsu/OneDrive/\u6587\u6863/f.e.e.l/3D\u30E2\u30C7\u30EA\u30F3\u30B0\u30B2\u30FC\u30E0\u7528\u8CC7\u6599/13206_fuchu-shi_pref_2025_3dtiles_mvt_1_op/13206_fuchu-shi_pref_2025_citygml_1_op_bldg_3dtiles_lod2_no_texture/tileset.json"
+  _url: Assets/StreamingAssets/FuchuBuildings/tileset.json
   _ionAssetID: 0
   _ionAccessToken: 
   _ionServer: {fileID: 11400000, guid: 960de81a140703c4abffd7b3feb19a83, type: 2}
